@@ -26,4 +26,11 @@ internal static class Wire
 
     /// <summary>ZigZag-decode a sint32/sint64 varint.</summary>
     public static long ZigZag(ulong v) => (long)(v >> 1) ^ -(long)(v & 1);
+
+    /// <summary>Append <paramref name="value"/> to <paramref name="buf"/> as a base-128 varint.</summary>
+    public static void AppendVarint(List<byte> buf, ulong value)
+    {
+        while (value > 0x7F) { buf.Add((byte)((value & 0x7F) | 0x80)); value >>= 7; }
+        buf.Add((byte)value);
+    }
 }

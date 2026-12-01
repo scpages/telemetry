@@ -6,7 +6,7 @@ namespace Integrator;
 /// <summary>
 /// The tool's settings. Backed by a simple INI file, editable from the Settings
 /// window or by hand. Keys: interval, url, auth, token, url_ssl_verify, source, exe,
-/// send_data, local_server, local_bind, local_port, file_save, file_path.
+/// schema, send_data, local_server, local_bind, local_port, file_save, file_path.
 /// </summary>
 internal sealed class AppConfig
 {
@@ -17,6 +17,7 @@ internal sealed class AppConfig
     public bool UrlSslVerify { get; set; } = true;
     public string Source { get; set; } = "127.0.0.1:50051";
     public string ExePath { get; set; } = "";               // empty = auto-detect
+    public string SchemaPath { get; set; } = "";            // optional .protoset; overrides exe extraction
 
     public bool SendData { get; set; } = true;              // upload to the URL on/off
     public bool LocalServerEnabled { get; set; } = false;   // expose latest frame over local HTTP
@@ -55,6 +56,7 @@ internal sealed class AppConfig
         if (ini.TryGetValue("url_ssl_verify", out var verify)) cfg.UrlSslVerify = ParseBool(verify, true);
         if (ini.TryGetValue("source", out var source) && source.Trim().Length > 0) cfg.Source = source.Trim();
         if (ini.TryGetValue("exe", out var exe)) cfg.ExePath = exe.Trim();
+        if (ini.TryGetValue("schema", out var schema)) cfg.SchemaPath = schema.Trim();
 
         if (ini.TryGetValue("send_data", out var send)) cfg.SendData = ParseBool(send, true);
         if (ini.TryGetValue("local_server", out var ls)) cfg.LocalServerEnabled = ParseBool(ls, false);
@@ -97,6 +99,10 @@ internal sealed class AppConfig
         sb.AppendLine();
         sb.AppendLine("# Optional path to StarCitizen.exe (empty = auto-detect).");
         sb.AppendLine($"exe = {ExePath}");
+        sb.AppendLine();
+        sb.AppendLine("# Optional protobuf FileDescriptorSet (.protoset) to load the telemetry schema");
+        sb.AppendLine("# from, instead of extracting it from the exe (empty = extract from exe).");
+        sb.AppendLine($"schema = {SchemaPath}");
         sb.AppendLine();
         sb.AppendLine("# Upload the data to the URL above (true/false).");
         sb.AppendLine($"send_data = {(SendData ? "true" : "false")}");

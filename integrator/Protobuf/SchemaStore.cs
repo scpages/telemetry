@@ -32,6 +32,31 @@ internal static class SchemaStore
         return schema;
     }
 
+    /// <summary>Load the schema from a protobuf FileDescriptorSet (.protoset) file instead
+    /// of the exe. Lets a user supply a schema by hand when exe extraction can't.</summary>
+    public static Schema LoadFromFile(string protosetPath)
+    {
+        if (!File.Exists(protosetPath))
+            throw new FileNotFoundException("Schema file not found", protosetPath);
+
+        byte[] set = File.ReadAllBytes(protosetPath);
+        List<byte[]> blobs = SchemaExtractor.ReadFileDescriptorSet(set);
+        Schema schema = SchemaExtractor.BuildSchema(blobs);
+        if (!SchemaExtractor.HasTelemetryService(schema))
+            throw new InvalidOperationException(
+                "Schema file has no telemetry service — not a Star Citizen telemetry protoset?");
+        return schema;
+    }
+
+    /// <summary>Extract the exe's schema and write it out as a .protoset for later manual use.</summary>
+    public static void ExportFromExe(string exePath, string outPath)
+    {
+        List<byte[]> blobs = SchemaExtractor.ExtractBlobs(exePath);
+        if (!SchemaExtractor.HasTelemetryService(SchemaExtractor.BuildSchema(blobs)))
+            throw new InvalidOperationException("No telemetry service found in the exe to export.");
+        File.WriteAllBytes(outPath, SchemaExtractor.ToFileDescriptorSet(blobs));
+    }
+
     private static bool TryReadCache(string path, out List<byte[]> blobs)
     {
         blobs = new List<byte[]>();
