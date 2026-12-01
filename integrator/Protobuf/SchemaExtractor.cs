@@ -104,6 +104,50 @@ internal static class SchemaExtractor
     /// <summary>Extract the schema by scanning the raw exe bytes.</summary>
     public static Schema Extract(string exePath) => BuildSchema(ExtractBlobs(exePath));
 
+    /// <summary>Wrap FileDescriptorProto blobs as a protobuf FileDescriptorSet (.protoset,
+    /// repeated file = 1) — the format grpcurl and the 7Hills reference also use.</summary>
+    public static byte[] ToFileDescriptorSet(IEnumerable<byte[]> blobs)
+    {
+        using var ms = new MemoryStream();
+        var len = new List<byte>(5);
+        foreach (var blob in blobs)
+        {
+            ms.WriteByte(0x0A);                 // field 1, wire type 2 (length-delimited)
+            len.Clear();
+            Wire.AppendVarint(len, (ulong)blob.Length);
+            foreach (var bite in len) ms.WriteByte(bite);
+            ms.Write(blob, 0, blob.Length);
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>Split a FileDescriptorSet back into its FileDescriptorProto blobs.</summary>
+    public static List<byte[]> ReadFileDescriptorSet(byte[] set)
+    {
+        var blobs = new List<byte[]>();
+        int i = 0;
+        while (i < set.Length)
+        {
+            ulong tag;
+            try { tag = Wire.ReadVarint(set, ref i); } catch { break; }
+            int field = (int)(tag >> 3), wt = (int)(tag & 7);
+            try
+            {
+                if (wt == Wire.Len)
+                {
+                    int len = (int)Wire.ReadVarint(set, ref i);
+                    if (len < 0 || i + len > set.Length) break;
+                    if (field == 1) blobs.Add(set[i..(i + len)]);
+                    i += len;
+                }
+                else if (wt == Wire.Varint) Wire.ReadVarint(set, ref i);
+                else break;   // unexpected wire type — not a FileDescriptorSet
+            }
+            catch { break; }
+        }
+        return blobs;
+    }
+
     /// <summary>Does the schema contain the telemetry service? (sanity check)</summary>
     public static bool HasTelemetryService(Schema s) =>
         s.Services.Exists(name => name.EndsWith(".GameTelemetryService", StringComparison.Ordinal));

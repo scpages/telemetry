@@ -66,9 +66,16 @@ internal static class AppCore
 
     public static Schema LoadSchema(AppConfig cfg)
     {
+        if (cfg.SchemaPath.Length > 0)
+            return SchemaStore.LoadFromFile(cfg.SchemaPath);
         string exe = ResolveExe(cfg);
         return SchemaStore.Load(exe, CacheDir);
     }
+
+    /// <summary>Write the exe's telemetry schema out as a .protoset the user can keep and
+    /// point <c>schema</c> at later (e.g. once a patch breaks exe extraction).</summary>
+    public static void ExportSchema(AppConfig cfg, string outPath) =>
+        SchemaStore.ExportFromExe(ResolveExe(cfg), outPath);
 
     public static string RootType(Schema schema) =>
         schema.FindMessageEndingWith("TelemetryStreamResponse")

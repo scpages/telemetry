@@ -23,6 +23,7 @@ internal sealed class MainForm : Form
     private readonly TextBox _token = new();
     private readonly TextBox _source = new();
     private readonly TextBox _interval = new() { Width = 70 };
+    private readonly TextBox _schemaPath = new();
     private readonly Label _testResult = new() { AutoSize = true, MaximumSize = new Size(560, 0) };
 
     // controls
@@ -161,17 +162,15 @@ internal sealed class MainForm : Form
         var g = Page();
         Full(g, StatusLine(_dotGame, _lblGame));
         Full(g, _lblGamePath);
-        Full(g, StatusLine(_dotTele, _lblTele));
         Full(g, StatusLine(_dotSchema, _lblSchema));
         Full(g, _lblSchemaErr);
+        Full(g, StatusLine(_dotTele, _lblTele));
         Full(g, StatusLine(_dotUpload, _lblUpload));
 
         _startStop.Click += (_, _) => { _tray.ToggleRun(); Refresh_(); };
         Full(g, Spacer(6));
-        var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 0), WrapContents = false };
-        row.Controls.Add(_startStop);
-        row.Controls.Add(MakeOpenBtn());
-        Full(g, row);
+        _startStop.Margin = new Padding(0, 4, 0, 0);
+        Full(g, _startStop);   // "Open in browser" lives on the Local server tab, where it has context
         _lastUpload.ForeColor = Theme.Muted;
         Full(g, _lastUpload);
         return g;
@@ -213,6 +212,19 @@ internal sealed class MainForm : Form
         var set = new Button { Text = "Set", Width = 90, Height = 28 };
         set.Click += (_, _) => OnSave();
         Full(g, set);
+
+        Full(g, Spacer(8));
+        Full(g, PageDesc("Schema is read from the exe by default. Point to a .protoset file to load it "
+            + "by hand (e.g. if a patch breaks exe extraction); Export saves the current exe's schema."));
+        _schemaPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        Labeled(g, "Schema file", _schemaPath);
+        var browse = new Button { Text = "Browse…", Width = 90, Height = 26 };
+        browse.Click += (_, _) => BrowseSchema();
+        var export = new Button { Text = "Export from exe…", Width = 150, Height = 26 };
+        export.Click += (_, _) => ExportSchema();
+        var schemaBtns = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 4), WrapContents = false };
+        schemaBtns.Controls.Add(browse); schemaBtns.Controls.Add(export);
+        Full(g, schemaBtns);
         Full(g, Spacer(8));
         _btnPull.Click += async (_, _) => await OnForcePull(_btnPull);
         _btnData.Click += async (_, _) => await OnShowData();
@@ -270,6 +282,39 @@ internal sealed class MainForm : Form
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         _filePath.Text = dlg.FileName;
         if (!_loading) _tray.SetFile(_fileOn.Checked, _filePath.Text.Trim());
+    }
+
+    private void BrowseSchema()
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Load telemetry schema (.protoset)",
+            Filter = "Protoset|*.protoset;*.bin|All files|*.*",
+            FileName = Path.GetFileName(_schemaPath.Text.Trim()),
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _schemaPath.Text = dlg.FileName;
+        if (!_loading) OnSave();
+    }
+
+    private void ExportSchema()
+    {
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Export telemetry schema",
+            Filter = "Protoset|*.protoset|All files|*.*",
+            FileName = "telemetry.protoset",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            AppCore.ExportSchema(_tray.Config, dlg.FileName);
+            MessageBox.Show(this, "Schema exported to:\n" + dlg.FileName, "Export schema", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show(this, e.Message, "Export schema", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private Control LogPage()
@@ -395,6 +440,7 @@ internal sealed class MainForm : Form
         _token.Enabled = cfg.UseBearer;
         _source.Text = cfg.Source;
         _interval.Text = cfg.IntervalSeconds.ToString(CultureInfo.InvariantCulture);
+        _schemaPath.Text = cfg.SchemaPath;
         _send.Checked = cfg.SendData;
         _localOn.Checked = cfg.LocalServerEnabled;
         _localBind.Text = cfg.LocalBind;
@@ -426,6 +472,8 @@ internal sealed class MainForm : Form
             UseBearer = _auth.SelectedIndex == 1,
             Token = _token.Text.Trim(),
             Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "127.0.0.1:50051",
+            ExePath = _tray.Config.ExePath,            // not on the form — keep any hand-set path
+            SchemaPath = _schemaPath.Text.Trim(),
             IntervalSeconds = secs,
             SendData = _send.Checked,
             LocalServerEnabled = _localOn.Checked,
@@ -518,8 +566,8 @@ internal sealed class MainForm : Form
         }
         else _lblGamePath.Visible = false;
         Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w?.TelemetryUp == true, "connected", w?.GameRunning == true ? "down" : "idle", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
-        Set(_dotSchema, _lblSchema, "Telemetry metadata", w?.SchemaLoaded == true, "loaded", "not loaded");
-        if (w?.SchemaLoaded != true && w?.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
+        Set(_dotSchema, _lblSchema, "Telemetry metadata", w?.SchemaLoaded == true, "loaded", "not loaded", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
+        if (w?.GameRunning == true && w.SchemaLoaded != true && w.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
         {
             _lblSchemaErr.Visible = true;
             _lblSchemaErr.Text = err;
