@@ -11,17 +11,34 @@ namespace Integrator.Telemetry;
 internal sealed class GameClient : IDisposable
 {
     private const string Service = "sc.game.telemetry.v1.GameTelemetryService";
+    private const int LivePort = 2942;   // 4.x LIVE ignores user.cfg's port and always serves here.
 
-    private readonly string _baseUrl;
+    private readonly IReadOnlyList<string> _baseUrls;   // configured endpoint first, then the 2942 fallback
+    private int _current;                                // index of the endpoint that last answered
     private readonly HttpClient _http;
 
     public GameClient(string source)
     {
         // Allow HTTP/2 without TLS (the game server is plain h2c on loopback).
         AppContext.SetSwitch("System.Net.Http.SocketsHttpHandler.Http2UnencryptedSupport", true);
-        _baseUrl = $"http://{source}/{Service}/";
+        _baseUrls = BuildBaseUrls(source);
         _http = new HttpClient { DefaultRequestVersion = HttpVersion.Version20 };
     }
+
+    /// <summary>Configured endpoint first, then the same host on 2942 (4.x LIVE's fixed port).</summary>
+    private static IReadOnlyList<string> BuildBaseUrls(string source)
+    {
+        var urls = new List<string> { Url(source) };
+        int colon = source.LastIndexOf(':');
+        if (colon > 0)
+        {
+            string alt = $"{source[..colon]}:{LivePort}";
+            if (!source.Equals(alt, StringComparison.OrdinalIgnoreCase)) urls.Add(Url(alt));
+        }
+        return urls;
+    }
+
+    private static string Url(string hostPort) => $"http://{hostPort}/{Service}/";
 
     /// <summary>Open the stream, read the first frame, return its protobuf bytes.</summary>
     public Task<byte[]> PullFrameAsync(CancellationToken ct) =>
@@ -40,16 +57,7 @@ internal sealed class GameClient : IDisposable
 
     private async Task<byte[]> GrpcCallAsync(string method, byte[] grpcFrame, CancellationToken ct, string eofError)
     {
-        var req = new HttpRequestMessage(HttpMethod.Post, _baseUrl + method)
-        {
-            Version = HttpVersion.Version20,
-            VersionPolicy = HttpVersionPolicy.RequestVersionExact,
-            Content = new ByteArrayContent(grpcFrame),
-        };
-        req.Content.Headers.TryAddWithoutValidation("Content-Type", "application/grpc");
-        req.Headers.TryAddWithoutValidation("TE", "trailers");
-
-        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var resp = await SendWithFallbackAsync(method, grpcFrame, ct);
         resp.EnsureSuccessStatusCode();
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
 
@@ -62,6 +70,38 @@ internal sealed class GameClient : IDisposable
         if (len > 0 && !await ReadExactAsync(stream, body, len, ct))
             throw new IOException("gRPC response frame was truncated.");
         return body;
+    }
+
+    /// <summary>
+    /// POST to the endpoint that last answered; on a connection failure fall back to the
+    /// other candidate port and stick to whichever responds. A reachable server that
+    /// returns an error status or an empty stream is not a connection failure, so we
+    /// hand it back rather than rotating past it.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWithFallbackAsync(string method, byte[] grpcFrame, CancellationToken ct)
+    {
+        Exception? last = null;
+        for (int tried = 0; tried < _baseUrls.Count; tried++)
+        {
+            try { return await _http.SendAsync(BuildRequest(_baseUrls[_current], method, grpcFrame), HttpCompletionOption.ResponseHeadersRead, ct); }
+            catch (HttpRequestException e) { last = e; }
+            catch (System.Net.Sockets.SocketException e) { last = e; }
+            _current = (_current + 1) % _baseUrls.Count;
+        }
+        throw last ?? new HttpRequestException("No telemetry endpoint reachable.");
+    }
+
+    private static HttpRequestMessage BuildRequest(string baseUrl, string method, byte[] grpcFrame)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + method)
+        {
+            Version = HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+            Content = new ByteArrayContent(grpcFrame),
+        };
+        req.Content.Headers.TryAddWithoutValidation("Content-Type", "application/grpc");
+        req.Headers.TryAddWithoutValidation("TE", "trailers");
+        return req;
     }
 
     /// <summary>

@@ -14,6 +14,7 @@ internal sealed class MainForm : Form
     private readonly Label _dotGame = Dot(), _dotTele = Dot(), _dotSchema = Dot(), _dotUpload = Dot();
     private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new(), _lblUpload = new();
     private readonly Label _lblGamePath = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
+    private readonly Label _lblSchemaErr = new() { AutoSize = true, ForeColor = Theme.Red, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
 
     // settings
     private readonly TextBox _url = new();
@@ -162,6 +163,7 @@ internal sealed class MainForm : Form
         Full(g, _lblGamePath);
         Full(g, StatusLine(_dotTele, _lblTele));
         Full(g, StatusLine(_dotSchema, _lblSchema));
+        Full(g, _lblSchemaErr);
         Full(g, StatusLine(_dotUpload, _lblUpload));
 
         _startStop.Click += (_, _) => { _tray.ToggleRun(); Refresh_(); };
@@ -517,6 +519,12 @@ internal sealed class MainForm : Form
         else _lblGamePath.Visible = false;
         Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w?.TelemetryUp == true, "connected", w?.GameRunning == true ? "down" : "idle", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
         Set(_dotSchema, _lblSchema, "Telemetry metadata", w?.SchemaLoaded == true, "loaded", "not loaded");
+        if (w?.SchemaLoaded != true && w?.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
+        {
+            _lblSchemaErr.Visible = true;
+            _lblSchemaErr.Text = err;
+        }
+        else _lblSchemaErr.Visible = false;
 
         if (!_tray.Config.SendData)
         {
