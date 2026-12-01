@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Integrator</AssemblyName>
     <RootNamespace>Integrator</RootNamespace>
-    <Version>0.7.1</Version>
+    <Version>0.7.2</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- Lets the project build (not run) on non-Windows CI/dev machines. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
