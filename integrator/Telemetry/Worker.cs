@@ -31,6 +31,7 @@ internal sealed class Worker : IDisposable
     public string Phase { get; private set; } = "stopped";
     public bool Paused { get; private set; }
     public bool GameRunning { get; private set; }
+    public string? GameExePath { get; private set; }      // exe the schema is loaded from (while running)
     public bool TelemetryUp { get; private set; }         // gRPC pull succeeded recently
     public bool SchemaLoaded => _decoder != null;
     public bool UploadUp { get; private set; }            // last upload succeeded
@@ -67,6 +68,7 @@ internal sealed class Worker : IDisposable
             try
             {
                 GameRunning = GameProcess.IsRunning();
+                GameExePath = GameRunning ? AppCore.TryResolveExe(_cfg) : null;
 
                 if (Paused)
                 {

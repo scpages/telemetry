@@ -13,6 +13,7 @@ internal sealed class MainForm : Form
     // status indicators
     private readonly Label _dotGame = Dot(), _dotTele = Dot(), _dotSchema = Dot(), _dotUpload = Dot();
     private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new(), _lblUpload = new();
+    private readonly Label _lblGamePath = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
 
     // settings
     private readonly TextBox _url = new();
@@ -158,6 +159,7 @@ internal sealed class MainForm : Form
     {
         var g = Page();
         Full(g, StatusLine(_dotGame, _lblGame));
+        Full(g, _lblGamePath);
         Full(g, StatusLine(_dotTele, _lblTele));
         Full(g, StatusLine(_dotSchema, _lblSchema));
         Full(g, StatusLine(_dotUpload, _lblUpload));
@@ -505,6 +507,14 @@ internal sealed class MainForm : Form
         _startStop.Text = running ? "■  Stop" : "▶  Start";
 
         Set(_dotGame, _lblGame, "Game running", w?.GameRunning == true, "yes", "no");
+        if (w?.GameRunning == true)
+        {
+            _lblGamePath.Visible = true;
+            _lblGamePath.Text = w.GameExePath is { Length: > 0 } p
+                ? p
+                : "binary not found — set 'exe' in config.ini";
+        }
+        else _lblGamePath.Visible = false;
         Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w?.TelemetryUp == true, "connected", w?.GameRunning == true ? "down" : "idle", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
         Set(_dotSchema, _lblSchema, "Telemetry metadata", w?.SchemaLoaded == true, "loaded", "not loaded");
 

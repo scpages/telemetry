@@ -58,6 +58,12 @@ internal static class AppCore
                 "Could not find StarCitizen.exe. Set 'exe' in config.ini to its full path.");
     }
 
+    /// <summary>Resolve the game exe for display/diagnostics; null instead of throwing.</summary>
+    public static string? TryResolveExe(AppConfig cfg)
+    {
+        try { return ResolveExe(cfg); } catch { return null; }
+    }
+
     public static Schema LoadSchema(AppConfig cfg)
     {
         string exe = ResolveExe(cfg);
