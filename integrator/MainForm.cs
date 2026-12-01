@@ -59,7 +59,7 @@ internal sealed class MainForm : Form
     public MainForm(TrayApp tray, AppConfig cfg)
     {
         _tray = tray;
-        Text = "SCTelemetry Integrator";
+        Text = $"SCTelemetry Integrator v{AppCore.Version}";
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
