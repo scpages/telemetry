@@ -234,8 +234,8 @@ internal sealed class MainForm : Form
     private Control TelemetryPage()
     {
         var g = Page();
-        Full(g, PageDesc("Star Citizen's local telemetry endpoint. Leave as 'auto' to probe LIVE (port "
-            + "2942) and PTU (50051) and use whichever answers; or set an explicit ip:port to force one."));
+        Full(g, PageDesc("Star Citizen's local telemetry endpoint (ip:port), used exactly as set. "
+            + "LIVE (4.x) serves on 2942; PTU typically on 50051 — set the one you play."));
         _source.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         Labeled(g, "Game source", _source);
         Labeled(g, "Interval (s)", _interval);
@@ -482,7 +482,7 @@ internal sealed class MainForm : Form
             UrlSslVerify = _ssl.Checked,
             UseBearer = _auth.SelectedIndex == 1,
             Token = _token.Text.Trim(),
-            Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "auto",
+            Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "127.0.0.1:2942",
             ExePath = _tray.Config.ExePath,            // not on the form — keep any hand-set path
             SchemaPath = _schemaPath.Text.Trim(),
             IntervalSeconds = secs,
