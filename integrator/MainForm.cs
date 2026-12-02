@@ -15,6 +15,7 @@ internal sealed class MainForm : Form
     private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new(), _lblUpload = new();
     private readonly Label _lblGamePath = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
     private readonly Label _lblSchemaErr = new() { AutoSize = true, ForeColor = Theme.Red, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
+    private readonly Label _lblSchemaSrc = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
 
     // settings
     private readonly TextBox _url = new();
@@ -178,6 +179,7 @@ internal sealed class MainForm : Form
         Full(g, PageDesc("The telemetry schema (protobuf metadata) used to turn the game's raw frames "
             + "into named fields. It is read from StarCitizen.exe by default."));
         Full(g, StatusLine(_dotSchema, _lblSchema));
+        Full(g, _lblSchemaSrc);
         Full(g, _lblSchemaErr);
         Full(g, Spacer(8));
         Full(g, PageDesc("Point to a .protoset file to load the schema by hand (e.g. if a patch breaks "
@@ -569,6 +571,7 @@ internal sealed class MainForm : Form
             Stopped(_dotUpload, _lblUpload, "Upload endpoint");
             _lblGamePath.Visible = false;
             _lblSchemaErr.Visible = false;
+            _lblSchemaSrc.Visible = false;
             foreach (var b in _openBtns) b.Enabled = _tray.Local.Running;
             _btnPull.Enabled = _btnData.Enabled = _btnActions.Enabled = false;
             _tray.UpdateIcon();
@@ -576,7 +579,7 @@ internal sealed class MainForm : Form
         }
 
         Set(_dotGame, _lblGame, "Game running", w.GameRunning, "yes", "no");
-        if (w?.GameRunning == true)
+        if (w.GameRunning)
         {
             _lblGamePath.Visible = true;
             _lblGamePath.Text = w.GameExePath is { Length: > 0 } p
@@ -584,9 +587,16 @@ internal sealed class MainForm : Form
                 : "binary not found — set 'exe' in config.ini";
         }
         else _lblGamePath.Visible = false;
-        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w?.TelemetryUp == true, "connected", w?.GameRunning == true ? "down" : "idle", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
-        Set(_dotSchema, _lblSchema, "Telemetry metadata", w?.SchemaLoaded == true, "loaded", "not loaded", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
-        if (w?.GameRunning == true && w.SchemaLoaded != true && w.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
+        string teleOk = w.TelemetryUp ? $"connected ({w.TelemetryEndpoint})" : "connected";
+        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w.TelemetryUp, teleOk, w.GameRunning ? "down" : "idle", neutralWhenGameOff: true, gameOn: w.GameRunning);
+        Set(_dotSchema, _lblSchema, "Telemetry metadata", w.SchemaLoaded, "loaded", "not loaded", neutralWhenGameOff: true, gameOn: w.GameRunning);
+        if (w.SchemaLoaded && w.SchemaSource is { Length: > 0 } src)
+        {
+            _lblSchemaSrc.Visible = true;
+            _lblSchemaSrc.Text = src;
+        }
+        else _lblSchemaSrc.Visible = false;
+        if (w.GameRunning && !w.SchemaLoaded && w.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
         {
             _lblSchemaErr.Visible = true;
             _lblSchemaErr.Text = err;

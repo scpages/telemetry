@@ -64,12 +64,17 @@ internal static class AppCore
         try { return ResolveExe(cfg); } catch { return null; }
     }
 
-    public static Schema LoadSchema(AppConfig cfg)
+    /// <summary>Load the telemetry schema and report which file it came from (manual .protoset
+    /// override, or the .protoset extracted from the exe and cached under LocalAppData).</summary>
+    public static Schema LoadSchema(AppConfig cfg, out string sourcePath)
     {
         if (cfg.SchemaPath.Length > 0)
+        {
+            sourcePath = cfg.SchemaPath;
             return SchemaStore.LoadFromFile(cfg.SchemaPath);
+        }
         string exe = ResolveExe(cfg);
-        return SchemaStore.Load(exe, CacheDir);
+        return SchemaStore.Load(exe, CacheDir, out sourcePath);
     }
 
     /// <summary>Write the exe's telemetry schema out as a .protoset the user can keep and

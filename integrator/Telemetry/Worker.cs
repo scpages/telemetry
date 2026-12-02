@@ -32,7 +32,9 @@ internal sealed class Worker : IDisposable
     public bool GameRunning { get; private set; }
     public string? GameExePath { get; private set; }      // exe the schema is loaded from (while running)
     public bool TelemetryUp { get; private set; }         // gRPC pull succeeded recently
+    public string TelemetryEndpoint => _game.CurrentEndpoint; // ip:port currently in use
     public bool SchemaLoaded => _decoder != null;
+    public string? SchemaSource { get; private set; }     // file the schema was loaded from
     public bool UploadUp { get; private set; }            // last upload succeeded
     public DateTime? LastOkUtc { get; private set; }
     public string? LastError { get; private set; }
@@ -167,10 +169,11 @@ internal sealed class Worker : IDisposable
         if (DateTime.UtcNow < _schemaRetryAt) return false;
         try
         {
-            Schema schema = AppCore.LoadSchema(_cfg);
+            Schema schema = AppCore.LoadSchema(_cfg, out string source);
             _schema = schema;
             _decoder = new FrameDecoder(schema);
             _rootType = AppCore.RootType(schema);
+            SchemaSource = source;
             return true;
         }
         catch (Exception e)
