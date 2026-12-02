@@ -29,7 +29,6 @@ internal sealed class Worker : IDisposable
 
     // ---- status (read by the window/tray) ----
     public string Phase { get; private set; } = "stopped";
-    public bool Paused { get; private set; }
     public bool GameRunning { get; private set; }
     public string? GameExePath { get; private set; }      // exe the schema is loaded from (while running)
     public bool TelemetryUp { get; private set; }         // gRPC pull succeeded recently
@@ -49,15 +48,11 @@ internal sealed class Worker : IDisposable
         _uploader = new Uploader(cfg.Url, cfg.UrlSslVerify, cfg.EffectiveToken);
     }
 
-    public void Start(bool paused = false)
+    public void Start()
     {
-        Paused = paused;
         _cts = new CancellationTokenSource();
         _loop = Task.Run(() => RunAsync(_cts.Token));
     }
-
-    public void Pause() { Paused = true; Phase = "stopped"; }
-    public void Resume() { Paused = false; }
 
     private async Task RunAsync(CancellationToken ct)
     {
@@ -70,12 +65,7 @@ internal sealed class Worker : IDisposable
                 GameRunning = GameProcess.IsRunning();
                 GameExePath = GameRunning ? AppCore.TryResolveExe(_cfg) : null;
 
-                if (Paused)
-                {
-                    Phase = "stopped";
-                    wait = IdlePoll;
-                }
-                else if (!GameRunning)
+                if (!GameRunning)
                 {
                     Phase = "waiting for game";
                     TelemetryUp = false;
