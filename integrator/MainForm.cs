@@ -52,7 +52,7 @@ internal sealed class MainForm : Form
 
 
     // tabs
-    private readonly FlowLayoutPanel _tabbar = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Padding = new Padding(10, 8, 0, 0), Margin = new Padding(0) };
+    private readonly FlowLayoutPanel _tabbar = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(10, 8, 0, 0), Margin = new Padding(0) };
     private readonly Panel _host = new() { Dock = DockStyle.Fill };
     private readonly List<(Button btn, Control page)> _tabs = new();
 
