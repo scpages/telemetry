@@ -15,7 +15,7 @@ internal sealed class AppConfig
     public bool UseBearer { get; set; } = true;             // authorization: none | bearer
     public string Token { get; set; } = "";                 // bearer token sent on upload
     public bool UrlSslVerify { get; set; } = true;
-    public string Source { get; set; } = "127.0.0.1:50051";
+    public string Source { get; set; } = "127.0.0.1:2942";
     public string ExePath { get; set; } = "";               // empty = auto-detect
     public string SchemaPath { get; set; } = "";            // optional .protoset; overrides exe extraction
 

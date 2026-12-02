@@ -134,10 +134,10 @@ internal sealed class TrayApp : IDisposable
     private Color StatusColor()
     {
         var w = _worker;
-        if (string.IsNullOrWhiteSpace(_cfg.Url) || w == null) return Theme.Orange;  // not configured / stopped
-        if (!w.GameRunning) return Theme.Grey;                                                   // no game
-        if (w.LastOkUtc is { } ok && (DateTime.UtcNow - ok).TotalSeconds < 15) return Theme.Green; // uploading
-        return Theme.Red;                                                                        // game up but telemetry/upload issue
+        if (w == null) return Theme.Orange;                           // stopped
+        if (!w.GameRunning) return Theme.Grey;                        // waiting for game
+        if (w.TelemetryUp && w.LastError == null) return Theme.Green; // telemetry flowing to its destination(s)
+        return Theme.Red;                                             // game up but telemetry/upload issue
     }
 
     private string StatusText()

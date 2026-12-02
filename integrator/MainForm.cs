@@ -52,7 +52,7 @@ internal sealed class MainForm : Form
 
 
     // tabs
-    private readonly FlowLayoutPanel _tabbar = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Padding = new Padding(10, 8, 0, 0), Margin = new Padding(0) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 150, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 10, 8, 8), AutoScroll = true };
     private readonly Panel _host = new() { Dock = DockStyle.Fill };
     private readonly List<(Button btn, Control page)> _tabs = new();
 
@@ -66,29 +66,30 @@ internal sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
-        ClientSize = new Size(620, 500);
+        ClientSize = new Size(720, 520);
         BackColor = Theme.Bg;
         if (AppCore.AppIcon is { } appIcon) Icon = appIcon;
 
         _auth.Items.AddRange(new object[] { "None", "Bearer" });
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Theme.Bg };
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Theme.Bg };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = Header();
+        var body = new Panel { Dock = DockStyle.Fill };
+        body.Controls.Add(_host);   // fill — added first so it takes the space left of the sidebar
+        body.Controls.Add(_nav);    // left sidebar
         root.Controls.Add(header, 0, 0);
-        root.Controls.Add(_tabbar, 0, 1);
-        root.Controls.Add(_host, 0, 2);
+        root.Controls.Add(body, 0, 1);
         Controls.Add(root);
 
         AddTab("Status", StatusPage());
         AddTab("Telemetry", TelemetryPage());
         AddTab("Metadata", MetadataPage());
-        AddTab("Log", LogPage());
-        AddTab("Destination", DestinationPage());
+        AddTab("Upload", DestinationPage());
         AddTab("Local server", LocalServerPage());
         AddTab("File", FilePage());
+        AddTab("Log", LogPage());
         AddTab("About", AboutPage());
 
         LoadFrom(cfg);
@@ -98,7 +99,8 @@ internal sealed class MainForm : Form
         // and only the content host as the lighter "card".
         root.BackColor = Theme.Bg;
         header.BackColor = Theme.Bg;
-        _tabbar.BackColor = Theme.Bg;
+        body.BackColor = Theme.Bg;
+        _nav.BackColor = Theme.Bg;
         _host.BackColor = Theme.Panel;
         Select(_tabs[0].btn.Text);
 
@@ -124,14 +126,14 @@ internal sealed class MainForm : Form
 
         var b = new Button
         {
-            Text = name, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(70, 30), Padding = new Padding(10, 0, 10, 0),
-            FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 3, 0),
-            Font = new Font("Segoe UI", 9f), TabStop = false,
+            Text = name, Width = 130, Height = 34,
+            TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 0, 0),
+            FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 0, 2),
+            Font = new Font("Segoe UI", 9.5f), TabStop = false,
         };
         b.FlatAppearance.BorderSize = 0;
         b.Click += (_, _) => Select(name);
-        _tabbar.Controls.Add(b);
+        _nav.Controls.Add(b);
         _tabs.Add((b, page));
     }
 
@@ -144,7 +146,7 @@ internal sealed class MainForm : Form
             if (on) page.BringToFront();
             btn.BackColor = on ? Theme.Panel : Theme.Bg;
             btn.ForeColor = on ? Theme.Accent : Theme.Muted;
-            btn.Font = new Font("Segoe UI", 9f, on ? FontStyle.Bold : FontStyle.Regular);
+            btn.Font = new Font("Segoe UI", 9.5f, on ? FontStyle.Bold : FontStyle.Regular);
         }
     }
 
@@ -479,7 +481,7 @@ internal sealed class MainForm : Form
             UrlSslVerify = _ssl.Checked,
             UseBearer = _auth.SelectedIndex == 1,
             Token = _token.Text.Trim(),
-            Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "127.0.0.1:50051",
+            Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "127.0.0.1:2942",
             ExePath = _tray.Config.ExePath,            // not on the form — keep any hand-set path
             SchemaPath = _schemaPath.Text.Trim(),
             IntervalSeconds = secs,
