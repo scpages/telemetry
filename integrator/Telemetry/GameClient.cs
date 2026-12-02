@@ -12,21 +12,28 @@ internal sealed class GameClient : IDisposable
 {
     private const string Service = "sc.game.telemetry.v1.GameTelemetryService";
 
-    private readonly string _endpoint;   // host:port, exactly as configured
-    private readonly string _baseUrl;
+    // Different channels serve on different ports: LIVE (4.x) ignores user.cfg and uses
+    // 2942; PTU/others use 50051. "auto" probes these and sticks to whichever answers.
+    private static readonly string[] AutoEndpoints = { "127.0.0.1:2942", "127.0.0.1:50051" };
+
+    private readonly IReadOnlyList<string> _endpoints;   // host:port candidates
+    private int _current;                                 // index of the endpoint that last answered
     private readonly HttpClient _http;
 
-    /// <summary>The ip:port the client talks to.</summary>
-    public string CurrentEndpoint => _endpoint;
+    /// <summary>The ip:port the client is currently talking to.</summary>
+    public string CurrentEndpoint => _endpoints[_current];
 
     public GameClient(string source)
     {
         // Allow HTTP/2 without TLS (the game server is plain h2c on loopback).
         AppContext.SetSwitch("System.Net.Http.SocketsHttpHandler.Http2UnencryptedSupport", true);
-        _endpoint = source;
-        _baseUrl = $"http://{source}/{Service}/";
+        _endpoints = source.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? AutoEndpoints
+            : new[] { source.Trim() };   // an explicit endpoint is used verbatim, no probing
         _http = new HttpClient { DefaultRequestVersion = HttpVersion.Version20 };
     }
+
+    private static string Url(string hostPort) => $"http://{hostPort}/{Service}/";
 
     /// <summary>Open the stream, read the first frame, return its protobuf bytes.</summary>
     public Task<byte[]> PullFrameAsync(CancellationToken ct) =>
@@ -45,7 +52,7 @@ internal sealed class GameClient : IDisposable
 
     private async Task<byte[]> GrpcCallAsync(string method, byte[] grpcFrame, CancellationToken ct, string eofError)
     {
-        using var resp = await _http.SendAsync(BuildRequest(method, grpcFrame), HttpCompletionOption.ResponseHeadersRead, ct);
+        using var resp = await SendWithProbeAsync(method, grpcFrame, ct);
         resp.EnsureSuccessStatusCode();
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
 
@@ -60,9 +67,28 @@ internal sealed class GameClient : IDisposable
         return body;
     }
 
-    private HttpRequestMessage BuildRequest(string method, byte[] grpcFrame)
+    /// <summary>
+    /// POST to the endpoint that last answered; on a connection failure try the next
+    /// candidate (auto mode) and stick to whichever responds. A reachable server that
+    /// returns an error status or an empty stream is not a connection failure, so it is
+    /// handed back rather than skipped.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWithProbeAsync(string method, byte[] grpcFrame, CancellationToken ct)
     {
-        var req = new HttpRequestMessage(HttpMethod.Post, _baseUrl + method)
+        Exception? last = null;
+        for (int tried = 0; tried < _endpoints.Count; tried++)
+        {
+            try { return await _http.SendAsync(BuildRequest(_endpoints[_current], method, grpcFrame), HttpCompletionOption.ResponseHeadersRead, ct); }
+            catch (HttpRequestException e) { last = e; }
+            catch (System.Net.Sockets.SocketException e) { last = e; }
+            _current = (_current + 1) % _endpoints.Count;
+        }
+        throw last ?? new HttpRequestException("No telemetry endpoint reachable.");
+    }
+
+    private HttpRequestMessage BuildRequest(string endpoint, string method, byte[] grpcFrame)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, Url(endpoint) + method)
         {
             Version = HttpVersion.Version20,
             VersionPolicy = HttpVersionPolicy.RequestVersionExact,
