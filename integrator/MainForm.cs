@@ -11,9 +11,10 @@ internal sealed class MainForm : Form
     private readonly TrayApp _tray;
 
     // status indicators
-    private readonly Label _dotGame = Dot(), _dotTele = Dot(), _dotSchema = Dot(), _dotUpload = Dot();
-    private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new(), _lblUpload = new();
+    private readonly Label _dotGame = Dot(), _dotTele = Dot(), _dotSchema = Dot();
+    private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new();
     private readonly Label _lblGamePath = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
+    private readonly Label _lblTeleEndpoint = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
     private readonly Label _lblSchemaErr = new() { AutoSize = true, ForeColor = Theme.Red, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
     private readonly Label _lblSchemaSrc = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
 
@@ -163,27 +164,34 @@ internal sealed class MainForm : Form
         var g = Page();
         Full(g, StatusLine(_dotGame, _lblGame));
         Full(g, _lblGamePath);
+        Full(g, StatusLine(_dotSchema, _lblSchema));
+        Full(g, _lblSchemaSrc);
+        Full(g, _lblSchemaErr);
         Full(g, StatusLine(_dotTele, _lblTele));
-        Full(g, StatusLine(_dotUpload, _lblUpload));
+        Full(g, _lblTeleEndpoint);
 
         _startStop.Click += (_, _) => { _tray.ToggleRun(); Refresh_(); };
         Full(g, Spacer(6));
         _startStop.Margin = new Padding(0, 4, 0, 0);
         Full(g, _startStop);   // "Open in browser" lives on the Local server tab, where it has context
+
+        // Live actions — enabled only once telemetry is actually flowing (see Refresh_).
+        _btnPull.Click += async (_, _) => await OnForcePull(_btnPull);
+        _btnData.Click += async (_, _) => await OnShowData();
+        _btnActions.Click += async (_, _) => await OnShowActions(_btnActions);
+        var actions = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 4), WrapContents = false };
+        actions.Controls.Add(_btnPull); actions.Controls.Add(_btnData); actions.Controls.Add(_btnActions);
+        Full(g, actions);
         return g;
     }
 
     private Control MetadataPage()
     {
         var g = Page();
-        Full(g, PageDesc("The telemetry schema (protobuf metadata) used to turn the game's raw frames "
-            + "into named fields. It is read from StarCitizen.exe by default."));
-        Full(g, StatusLine(_dotSchema, _lblSchema));
-        Full(g, _lblSchemaSrc);
-        Full(g, _lblSchemaErr);
-        Full(g, Spacer(8));
-        Full(g, PageDesc("Point to a .protoset file to load the schema by hand (e.g. if a patch breaks "
-            + "exe extraction); Export saves the current exe's schema so you can reuse it later."));
+        Full(g, PageDesc("The telemetry schema (protobuf metadata) turns the game's raw frames into named "
+            + "fields; it is read from StarCitizen.exe by default (status on the Status tab). Point to a "
+            + ".protoset file to load it by hand (e.g. if a patch breaks exe extraction); Export saves the "
+            + "current exe's schema so you can reuse it later."));
         _schemaPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         Labeled(g, "Schema file", _schemaPath);
         var browse = new Button { Text = "Browse…", Width = 90, Height = 26 };
@@ -232,14 +240,6 @@ internal sealed class MainForm : Form
         var set = new Button { Text = "Set", Width = 90, Height = 28 };
         set.Click += (_, _) => OnSave();
         Full(g, set);
-
-        Full(g, Spacer(8));
-        _btnPull.Click += async (_, _) => await OnForcePull(_btnPull);
-        _btnData.Click += async (_, _) => await OnShowData();
-        _btnActions.Click += async (_, _) => await OnShowActions(_btnActions);
-        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 4) };
-        buttons.Controls.Add(_btnPull); buttons.Controls.Add(_btnData); buttons.Controls.Add(_btnActions);
-        Full(g, buttons);
         return g;
     }
 
@@ -566,12 +566,12 @@ internal sealed class MainForm : Form
         if (w == null)   // stopped: the worker is torn down, so nothing is probed
         {
             Stopped(_dotGame, _lblGame, "Game running");
-            Stopped(_dotTele, _lblTele, "Game telemetry (gRPC)");
             Stopped(_dotSchema, _lblSchema, "Telemetry metadata");
-            Stopped(_dotUpload, _lblUpload, "Upload endpoint");
+            Stopped(_dotTele, _lblTele, "Game telemetry (gRPC)");
             _lblGamePath.Visible = false;
             _lblSchemaErr.Visible = false;
             _lblSchemaSrc.Visible = false;
+            _lblTeleEndpoint.Visible = false;
             foreach (var b in _openBtns) b.Enabled = _tray.Local.Running;
             _btnPull.Enabled = _btnData.Enabled = _btnActions.Enabled = false;
             _tray.UpdateIcon();
@@ -587,8 +587,7 @@ internal sealed class MainForm : Form
                 : "binary not found — set 'exe' in config.ini";
         }
         else _lblGamePath.Visible = false;
-        string teleOk = w.TelemetryUp ? $"connected ({w.TelemetryEndpoint})" : "connected";
-        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w.TelemetryUp, teleOk, w.GameRunning ? "down" : "idle", neutralWhenGameOff: true, gameOn: w.GameRunning);
+
         Set(_dotSchema, _lblSchema, "Telemetry metadata", w.SchemaLoaded, "loaded", "not loaded", neutralWhenGameOff: true, gameOn: w.GameRunning);
         if (w.SchemaLoaded && w.SchemaSource is { Length: > 0 } src)
         {
@@ -603,21 +602,18 @@ internal sealed class MainForm : Form
         }
         else _lblSchemaErr.Visible = false;
 
-        if (!_tray.Config.SendData)
+        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w.TelemetryUp, "connected", w.GameRunning ? "down" : "idle", neutralWhenGameOff: true, gameOn: w.GameRunning);
+        if (w.TelemetryUp)
         {
-            _dotUpload.ForeColor = Theme.Grey;
-            _lblUpload.Text = "Upload endpoint: sending off";
-            _lblUpload.ForeColor = Theme.Muted;
+            _lblTeleEndpoint.Visible = true;
+            _lblTeleEndpoint.Text = w.TelemetryEndpoint;
         }
-        else
-        {
-            Set(_dotUpload, _lblUpload, "Upload endpoint", w?.UploadUp == true, "ok", (w?.LastError != null) ? "error" : "unknown");
-        }
+        else _lblTeleEndpoint.Visible = false;
 
         bool open = _tray.Local.Running;
         foreach (var b in _openBtns) b.Enabled = open;
 
-        bool grpcUp = w?.TelemetryUp == true;
+        bool grpcUp = w.TelemetryUp;
         _btnPull.Enabled = grpcUp;
         _btnData.Enabled = grpcUp;
         _btnActions.Enabled = grpcUp;
