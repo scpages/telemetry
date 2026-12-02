@@ -15,6 +15,7 @@ internal sealed class MainForm : Form
     private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new(), _lblUpload = new();
     private readonly Label _lblGamePath = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
     private readonly Label _lblSchemaErr = new() { AutoSize = true, ForeColor = Theme.Red, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
+    private readonly Label _lblSchemaSrc = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
 
     // settings
     private readonly TextBox _url = new();
@@ -32,7 +33,6 @@ internal sealed class MainForm : Form
     private readonly Button _btnData    = new() { Text = "Show latest telemetry data",  Width = 210, Height = 30, Enabled = false };
     private readonly Button _btnActions = new() { Text = "Show actions",                Width = 140, Height = 30, Enabled = false };
     private readonly CheckBox _send = new() { Text = "Send data to the server (upload)", AutoSize = true };
-    private readonly Label _lastUpload = new() { AutoSize = true };
 
     // local server
     private readonly CheckBox _localOn = new() { Text = "Expose latest frame over local HTTP (no auth)", AutoSize = true };
@@ -83,6 +83,7 @@ internal sealed class MainForm : Form
 
         AddTab("Status", StatusPage());
         AddTab("Telemetry", TelemetryPage());
+        AddTab("Metadata", MetadataPage());
         AddTab("Log", LogPage());
         AddTab("Destination", DestinationPage());
         AddTab("Local server", LocalServerPage());
@@ -162,8 +163,6 @@ internal sealed class MainForm : Form
         var g = Page();
         Full(g, StatusLine(_dotGame, _lblGame));
         Full(g, _lblGamePath);
-        Full(g, StatusLine(_dotSchema, _lblSchema));
-        Full(g, _lblSchemaErr);
         Full(g, StatusLine(_dotTele, _lblTele));
         Full(g, StatusLine(_dotUpload, _lblUpload));
 
@@ -171,8 +170,29 @@ internal sealed class MainForm : Form
         Full(g, Spacer(6));
         _startStop.Margin = new Padding(0, 4, 0, 0);
         Full(g, _startStop);   // "Open in browser" lives on the Local server tab, where it has context
-        _lastUpload.ForeColor = Theme.Muted;
-        Full(g, _lastUpload);
+        return g;
+    }
+
+    private Control MetadataPage()
+    {
+        var g = Page();
+        Full(g, PageDesc("The telemetry schema (protobuf metadata) used to turn the game's raw frames "
+            + "into named fields. It is read from StarCitizen.exe by default."));
+        Full(g, StatusLine(_dotSchema, _lblSchema));
+        Full(g, _lblSchemaSrc);
+        Full(g, _lblSchemaErr);
+        Full(g, Spacer(8));
+        Full(g, PageDesc("Point to a .protoset file to load the schema by hand (e.g. if a patch breaks "
+            + "exe extraction); Export saves the current exe's schema so you can reuse it later."));
+        _schemaPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        Labeled(g, "Schema file", _schemaPath);
+        var browse = new Button { Text = "Browse…", Width = 90, Height = 26 };
+        browse.Click += (_, _) => BrowseSchema();
+        var export = new Button { Text = "Export from exe…", Width = 150, Height = 26 };
+        export.Click += (_, _) => ExportSchema();
+        var schemaBtns = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 4), WrapContents = false };
+        schemaBtns.Controls.Add(browse); schemaBtns.Controls.Add(export);
+        Full(g, schemaBtns);
         return g;
     }
 
@@ -213,18 +233,6 @@ internal sealed class MainForm : Form
         set.Click += (_, _) => OnSave();
         Full(g, set);
 
-        Full(g, Spacer(8));
-        Full(g, PageDesc("Schema is read from the exe by default. Point to a .protoset file to load it "
-            + "by hand (e.g. if a patch breaks exe extraction); Export saves the current exe's schema."));
-        _schemaPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        Labeled(g, "Schema file", _schemaPath);
-        var browse = new Button { Text = "Browse…", Width = 90, Height = 26 };
-        browse.Click += (_, _) => BrowseSchema();
-        var export = new Button { Text = "Export from exe…", Width = 150, Height = 26 };
-        export.Click += (_, _) => ExportSchema();
-        var schemaBtns = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 4), WrapContents = false };
-        schemaBtns.Controls.Add(browse); schemaBtns.Controls.Add(export);
-        Full(g, schemaBtns);
         Full(g, Spacer(8));
         _btnPull.Click += async (_, _) => await OnForcePull(_btnPull);
         _btnData.Click += async (_, _) => await OnShowData();
@@ -553,11 +561,25 @@ internal sealed class MainForm : Form
     private void Refresh_()
     {
         Worker? w = _tray.CurrentWorker;
-        bool running = w != null && !w.Paused;
-        _startStop.Text = running ? "■  Stop" : "▶  Start";
+        _startStop.Text = w != null ? "■  Stop" : "▶  Start";
 
-        Set(_dotGame, _lblGame, "Game running", w?.GameRunning == true, "yes", "no");
-        if (w?.GameRunning == true)
+        if (w == null)   // stopped: the worker is torn down, so nothing is probed
+        {
+            Stopped(_dotGame, _lblGame, "Game running");
+            Stopped(_dotTele, _lblTele, "Game telemetry (gRPC)");
+            Stopped(_dotSchema, _lblSchema, "Telemetry metadata");
+            Stopped(_dotUpload, _lblUpload, "Upload endpoint");
+            _lblGamePath.Visible = false;
+            _lblSchemaErr.Visible = false;
+            _lblSchemaSrc.Visible = false;
+            foreach (var b in _openBtns) b.Enabled = _tray.Local.Running;
+            _btnPull.Enabled = _btnData.Enabled = _btnActions.Enabled = false;
+            _tray.UpdateIcon();
+            return;
+        }
+
+        Set(_dotGame, _lblGame, "Game running", w.GameRunning, "yes", "no");
+        if (w.GameRunning)
         {
             _lblGamePath.Visible = true;
             _lblGamePath.Text = w.GameExePath is { Length: > 0 } p
@@ -565,9 +587,16 @@ internal sealed class MainForm : Form
                 : "binary not found — set 'exe' in config.ini";
         }
         else _lblGamePath.Visible = false;
-        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w?.TelemetryUp == true, "connected", w?.GameRunning == true ? "down" : "idle", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
-        Set(_dotSchema, _lblSchema, "Telemetry metadata", w?.SchemaLoaded == true, "loaded", "not loaded", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
-        if (w?.GameRunning == true && w.SchemaLoaded != true && w.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
+        string teleOk = w.TelemetryUp ? $"connected ({w.TelemetryEndpoint})" : "connected";
+        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w.TelemetryUp, teleOk, w.GameRunning ? "down" : "idle", neutralWhenGameOff: true, gameOn: w.GameRunning);
+        Set(_dotSchema, _lblSchema, "Telemetry metadata", w.SchemaLoaded, "loaded", "not loaded", neutralWhenGameOff: true, gameOn: w.GameRunning);
+        if (w.SchemaLoaded && w.SchemaSource is { Length: > 0 } src)
+        {
+            _lblSchemaSrc.Visible = true;
+            _lblSchemaSrc.Text = src;
+        }
+        else _lblSchemaSrc.Visible = false;
+        if (w.GameRunning && !w.SchemaLoaded && w.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
         {
             _lblSchemaErr.Visible = true;
             _lblSchemaErr.Text = err;
@@ -585,11 +614,6 @@ internal sealed class MainForm : Form
             Set(_dotUpload, _lblUpload, "Upload endpoint", w?.UploadUp == true, "ok", (w?.LastError != null) ? "error" : "unknown");
         }
 
-        _lastUpload.Text = w?.LastOkUtc is { } ok
-            ? "Last successful upload: " + ok.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
-            : "Last successful upload: never";
-        _lastUpload.ForeColor = Theme.Muted;
-
         bool open = _tray.Local.Running;
         foreach (var b in _openBtns) b.Enabled = open;
 
@@ -599,6 +623,13 @@ internal sealed class MainForm : Form
         _btnActions.Enabled = grpcUp;
 
         _tray.UpdateIcon();
+    }
+
+    private static void Stopped(Label dot, Label text, string caption)
+    {
+        dot.ForeColor = Theme.Grey;
+        text.Text = $"{caption}: stopped";
+        text.ForeColor = Theme.Muted;
     }
 
     private static void Set(Label dot, Label text, string caption, bool ok, string okWord, string badWord, bool neutralWhenGameOff = false, bool gameOn = true)
