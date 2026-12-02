@@ -174,6 +174,14 @@ internal sealed class MainForm : Form
         Full(g, Spacer(6));
         _startStop.Margin = new Padding(0, 4, 0, 0);
         Full(g, _startStop);   // "Open in browser" lives on the Local server tab, where it has context
+
+        // Live actions — enabled only once telemetry is actually flowing (see Refresh_).
+        _btnPull.Click += async (_, _) => await OnForcePull(_btnPull);
+        _btnData.Click += async (_, _) => await OnShowData();
+        _btnActions.Click += async (_, _) => await OnShowActions(_btnActions);
+        var actions = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 4), WrapContents = false };
+        actions.Controls.Add(_btnPull); actions.Controls.Add(_btnData); actions.Controls.Add(_btnActions);
+        Full(g, actions);
         return g;
     }
 
@@ -232,14 +240,6 @@ internal sealed class MainForm : Form
         var set = new Button { Text = "Set", Width = 90, Height = 28 };
         set.Click += (_, _) => OnSave();
         Full(g, set);
-
-        Full(g, Spacer(8));
-        _btnPull.Click += async (_, _) => await OnForcePull(_btnPull);
-        _btnData.Click += async (_, _) => await OnShowData();
-        _btnActions.Click += async (_, _) => await OnShowActions(_btnActions);
-        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 4) };
-        buttons.Controls.Add(_btnPull); buttons.Controls.Add(_btnData); buttons.Controls.Add(_btnActions);
-        Full(g, buttons);
         return g;
     }
 
