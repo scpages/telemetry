@@ -15,7 +15,7 @@ internal sealed class AppConfig
     public bool UseBearer { get; set; } = true;             // authorization: none | bearer
     public string Token { get; set; } = "";                 // bearer token sent on upload
     public bool UrlSslVerify { get; set; } = true;
-    public string Source { get; set; } = "auto";   // "auto" = probe LIVE (2942) + PTU (50051); or an explicit ip:port
+    public string Source { get; set; } = "127.0.0.1:2942";   // used verbatim; no probing/fallback
     public string ExePath { get; set; } = "";               // empty = auto-detect
     public string SchemaPath { get; set; } = "";            // optional .protoset; overrides exe extraction
 
@@ -54,12 +54,7 @@ internal sealed class AppConfig
         if (ini.TryGetValue("auth", out var auth)) cfg.UseBearer = !auth.Trim().Equals("none", StringComparison.OrdinalIgnoreCase);
         if (ini.TryGetValue("token", out var token)) cfg.Token = token.Trim();
         if (ini.TryGetValue("url_ssl_verify", out var verify)) cfg.UrlSslVerify = ParseBool(verify, true);
-        if (ini.TryGetValue("source", out var source) && source.Trim().Length > 0)
-        {
-            string s = source.Trim();
-            // Migrate the old hardcoded defaults to auto-detect (LIVE and PTU use different ports).
-            cfg.Source = s is "127.0.0.1:50051" or "127.0.0.1:2942" ? "auto" : s;
-        }
+        if (ini.TryGetValue("source", out var source) && source.Trim().Length > 0) cfg.Source = source.Trim();
         if (ini.TryGetValue("exe", out var exe)) cfg.ExePath = exe.Trim();
         if (ini.TryGetValue("schema", out var schema)) cfg.SchemaPath = schema.Trim();
 
@@ -99,8 +94,8 @@ internal sealed class AppConfig
         sb.AppendLine("# Verify the endpoint's TLS certificate (true/false).");
         sb.AppendLine($"url_ssl_verify = {(UrlSslVerify ? "true" : "false")}");
         sb.AppendLine();
-        sb.AppendLine("# The game's local gRPC server. 'auto' probes LIVE (2942) and PTU (50051)");
-        sb.AppendLine("# and uses whichever answers; or set an explicit ip:port to use only that.");
+        sb.AppendLine("# The game's local gRPC server (ip:port), used exactly as set — no probing.");
+        sb.AppendLine("# LIVE (4.x) serves on 2942; PTU typically on 50051. Set the one you play.");
         sb.AppendLine($"source = {Source}");
         sb.AppendLine();
         sb.AppendLine("# Optional path to StarCitizen.exe (empty = auto-detect).");
