@@ -1,5 +1,8 @@
 package io.sctelemetry.core.config;
 
+import javax.naming.Context;
+import javax.naming.InitialContext;
+import javax.naming.NamingException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.logging.Logger;
@@ -32,35 +35,54 @@ public final class Config {
     public final String redirectUri;
 
     public Config() {
-        host = env("HOST", "0.0.0.0");
-        port = Integer.parseInt(env("PORT", "8080"));
-        baseUrl = env("BASE_URL", "http://localhost:8080").replaceAll("/$", "");
-        dataFile = env("DATA_FILE", System.getProperty("user.home") + "/sctelemetry-data/data.json");
+        Context jndi = jndiEnv();
 
-        String secret = env("SESSION_SECRET", "");
+        host = get(jndi, "host", "HOST", "0.0.0.0");
+        port = Integer.parseInt(get(jndi, "port", "PORT", "8080"));
+        baseUrl = get(jndi, "base.url", "BASE_URL", "http://localhost:8080").replaceAll("/$", "");
+        dataFile = get(jndi, "data.file", "DATA_FILE",
+                System.getProperty("user.home") + "/sctelemetry-data/data.json");
+
+        String secret = get(jndi, "session.secret", "SESSION_SECRET", "");
         if (secret.isBlank()) {
             byte[] bytes = new byte[32];
             new SecureRandom().nextBytes(bytes);
             secret = HexFormat.of().formatHex(bytes);
-            LOG.warning("SESSION_SECRET not set — using an ephemeral one (logins drop on restart)");
+            LOG.warning("session.secret not set — using an ephemeral one (logins drop on restart)");
         }
         sessionSecret = secret;
 
-        defaultHistory = Integer.parseInt(env("DEFAULT_HISTORY", "100"));
-        maxHistory = Integer.parseInt(env("MAX_HISTORY", "1000"));
-        discordClientId = env("DISCORD_CLIENT_ID", "");
-        discordClientSecret = env("DISCORD_CLIENT_SECRET", "");
-        sentryDsn = env("SENTRY_DSN", "");
-        sentryEnvironment = env("SENTRY_ENVIRONMENT", "production");
-        allowDevLogin = "1".equals(env("ALLOW_DEV_LOGIN", "0"));
+        defaultHistory = Integer.parseInt(get(jndi, "default.history", "DEFAULT_HISTORY", "100"));
+        maxHistory = Integer.parseInt(get(jndi, "max.history", "MAX_HISTORY", "1000"));
+        discordClientId = get(jndi, "discord.client.id", "DISCORD_CLIENT_ID", "");
+        discordClientSecret = get(jndi, "discord.client.secret", "DISCORD_CLIENT_SECRET", "");
+        sentryDsn = get(jndi, "sentry.dsn", "SENTRY_DSN", "");
+        sentryEnvironment = get(jndi, "sentry.environment", "SENTRY_ENVIRONMENT", "production");
+        allowDevLogin = "1".equals(get(jndi, "allow.dev.login", "ALLOW_DEV_LOGIN", "0"));
 
         discordConfigured = !discordClientId.isBlank() && !discordClientSecret.isBlank();
         sentryConfigured = !sentryDsn.isBlank();
         redirectUri = baseUrl + "/auth/discord/callback";
     }
 
-    private static String env(String name, String fallback) {
-        String v = System.getenv(name);
+    // ---- lookup chain: JNDI env entry → system env var → fallback -----
+
+    private static String get(Context jndi, String jndiKey, String envKey, String fallback) {
+        if (jndi != null) {
+            try {
+                Object v = jndi.lookup(jndiKey);
+                if (v != null && !v.toString().isEmpty()) return v.toString();
+            } catch (NamingException ignored) {}
+        }
+        String v = System.getenv(envKey);
         return (v != null && !v.isEmpty()) ? v : fallback;
+    }
+
+    private static Context jndiEnv() {
+        try {
+            return (Context) new InitialContext().lookup("java:comp/env");
+        } catch (NamingException e) {
+            return null;
+        }
     }
 }
