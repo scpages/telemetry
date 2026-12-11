@@ -34,7 +34,8 @@ public class SentryReporter {
         if (enabled) {
             this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
             URI uri = URI.create(dsn);
-            this.publicKey = uri.getUserInfo().split(":")[0];
+            String userInfo = uri.getUserInfo();
+            this.publicKey = userInfo != null ? userInfo.split(":")[0] : "";
             this.projectUrl = uri.getScheme() + "://" + uri.getHost()
                     + (uri.getPort() > 0 ? ":" + uri.getPort() : "")
                     + "/api" + uri.getPath() + "/envelope/";

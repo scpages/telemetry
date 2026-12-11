@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -44,9 +45,17 @@ public class ApiHandler extends BaseHandler {
             return;
         }
 
+        String rawBody;
+        try {
+            rawBody = readBody(req);
+        } catch (IllegalArgumentException e) {
+            sendJson(res, 413, Map.of("error", "payload too large"));
+            return;
+        }
+
         JsonElement frame;
         try {
-            frame = JsonParser.parseString(readBody(req));
+            frame = JsonParser.parseString(rawBody);
         } catch (Exception e) {
             sendJson(res, 400, Map.of("error", "body is not valid JSON"));
             return;
@@ -141,7 +150,7 @@ public class ApiHandler extends BaseHandler {
             return null;
         }
         String key = queryPresent(req, "key") ? query(req, "key") : bearer(req);
-        if (!g.readKey.equals(key)) {
+        if (!MessageDigest.isEqual(g.readKey.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8))) {
             store(req).recordBadCred();
             sendJson(res, 401, Map.of("error", "unauthorized"));
             return null;

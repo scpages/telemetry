@@ -96,7 +96,7 @@ public abstract class BaseHandler {
         req.setAttribute("appVersion", config(req).appVersion);
         req.setAttribute("appTagline", config(req).appTagline);
         // user attribute is already on the request (set by RouterFilter)
-        req.setAttribute("body", body);
+        req.setAttribute("body", prefixPaths(req, body));
         res.setStatus(HttpServletResponse.SC_OK);
         req.getRequestDispatcher("/WEB-INF/views/view.jsp").forward(req, res);
     }
@@ -108,8 +108,17 @@ public abstract class BaseHandler {
         req.setAttribute("active", "");
         req.setAttribute("appVersion", config(req).appVersion);
         req.setAttribute("appTagline", config(req).appTagline);
-        req.setAttribute("body", body);
+        req.setAttribute("body", prefixPaths(req, body));
         res.setStatus(status);
         req.getRequestDispatcher("/WEB-INF/views/view.jsp").forward(req, res);
+    }
+
+    /** Prefix absolute href/action/src paths with the servlet context path. No-op at root context. */
+    protected static String prefixPaths(HttpServletRequest req, String html) {
+        String ctx = req.getContextPath();
+        if (ctx.isEmpty()) return html;
+        return html.replace("href=\"/", "href=\"" + ctx + "/")
+                   .replace("action=\"/", "action=\"" + ctx + "/")
+                   .replace("src=\"/", "src=\"" + ctx + "/");
     }
 }

@@ -21,7 +21,7 @@ public class AuthHandler extends BaseHandler {
             res.sendRedirect(req.getContextPath() + "/dev-login");
             return;
         }
-        sendHtml(res, 503, plainPage("Login unavailable",
+        sendHtml(res, 503, plainPage(req, "Login unavailable",
                 "<div class=\"card\">Discord login is not configured on this server yet.</div>"));
     }
 
@@ -32,7 +32,7 @@ public class AuthHandler extends BaseHandler {
 
         if (code == null || state == null || !state.equals(cookieState)
                 || !session(req).checkState(state)) {
-            sendHtml(res, 400, plainPage("Login failed",
+            sendHtml(res, 400, plainPage(req, "Login failed",
                     "<div class=\"card\">Invalid or expired login attempt. <a href=\"/login\">Try again</a>.</div>"));
             return;
         }
@@ -45,7 +45,7 @@ public class AuthHandler extends BaseHandler {
             session(req).clearOAuthStateCookie(res);
             res.sendRedirect(req.getContextPath() + "/sources");
         } catch (Exception e) {
-            sendHtml(res, 502, plainPage("Login failed",
+            sendHtml(res, 502, plainPage(req, "Login failed",
                     "<div class=\"card\">Discord login failed: " + esc(e.getMessage()) + "</div>"));
         }
     }
@@ -57,7 +57,7 @@ public class AuthHandler extends BaseHandler {
 
     public void devLoginForm(HttpServletRequest req, HttpServletResponse res) throws Exception {
         if (!config(req).allowDevLogin) { res.sendError(404); return; }
-        sendHtml(res, 200, plainPage("Dev login", """
+        sendHtml(res, 200, plainPage(req, "Dev login", """
             <div class="card"><h1>Dev login</h1>
               <form method="post" action="/dev-login">
                 <input type="text" name="name" placeholder="username" required>
@@ -79,24 +79,25 @@ public class AuthHandler extends BaseHandler {
     }
 
     // Logged-out centered page layout (no sidebar)
-    private String plainPage(String title, String body) {
+    private String plainPage(HttpServletRequest req, String title, String body) {
+        String ctx = req.getContextPath();
         return """
             <!doctype html>
             <html lang="en"><head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=1000">
             <title>%s · SCTelemetry Web</title>
-            <link rel="icon" href="/favicon.ico">
+            <link rel="icon" href="%s/favicon.ico">
             <link rel="preconnect" href="https://fonts.googleapis.com">
             <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
             <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-            <link rel="stylesheet" href="/assets/style.css">
+            <link rel="stylesheet" href="%s/assets/style.css">
             </head><body>
             <div class="center">
               <div class="brand">SC<b>TELEMETRY</b></div>
               <div class="tag">Telemetry collector for Star Citizen</div>
               %s
             </div>
-            </body></html>""".formatted(esc(title), body);
+            </body></html>""".formatted(esc(title), ctx, ctx, prefixPaths(req, body));
     }
 }
