@@ -1,8 +1,5 @@
 package io.sctelemetry.core.config;
 
-import javax.naming.Context;
-import javax.naming.InitialContext;
-import javax.naming.NamingException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,16 +38,15 @@ public final class Config {
     private static final Path PROPS_FILE = Path.of("/etc/tomcat10/sctelemetry/sctelemetry.properties");
 
     public Config() {
-        Context jndi = jndiEnv();
         Properties file = loadFile();
 
-        host = get(jndi, file,"host", "HOST", "0.0.0.0");
-        port = Integer.parseInt(get(jndi, file,"port", "PORT", "8080"));
-        baseUrl = get(jndi, file,"base.url", "BASE_URL", "http://localhost:8080").replaceAll("/$", "");
-        dataFile = get(jndi, file,"data.file", "DATA_FILE",
+        host = get(file, "host", "HOST", "0.0.0.0");
+        port = Integer.parseInt(get(file, "port", "PORT", "8080"));
+        baseUrl = get(file, "base.url", "BASE_URL", "http://localhost:8080").replaceAll("/$", "");
+        dataFile = get(file, "data.file", "DATA_FILE",
                 System.getProperty("user.home") + "/sctelemetry-data/data.json");
 
-        String secret = get(jndi, file,"session.secret", "SESSION_SECRET", "");
+        String secret = get(file, "session.secret", "SESSION_SECRET", "");
         if (secret.isBlank()) {
             byte[] bytes = new byte[32];
             new SecureRandom().nextBytes(bytes);
@@ -59,29 +55,23 @@ public final class Config {
         }
         sessionSecret = secret;
 
-        defaultHistory = Integer.parseInt(get(jndi, file,"default.history", "DEFAULT_HISTORY", "100"));
-        maxHistory = Integer.parseInt(get(jndi, file,"max.history", "MAX_HISTORY", "1000"));
-        discordClientId = get(jndi, file,"discord.client.id", "DISCORD_CLIENT_ID", "");
-        discordClientSecret = get(jndi, file,"discord.client.secret", "DISCORD_CLIENT_SECRET", "");
-        sentryDsn = get(jndi, file,"sentry.dsn", "SENTRY_DSN", "");
-        sentryEnvironment = get(jndi, file,"sentry.environment", "SENTRY_ENVIRONMENT", "production");
-        allowDevLogin = "1".equals(get(jndi, file,"allow.dev.login", "ALLOW_DEV_LOGIN", "0"));
+        defaultHistory = Integer.parseInt(get(file, "default.history", "DEFAULT_HISTORY", "100"));
+        maxHistory = Integer.parseInt(get(file, "max.history", "MAX_HISTORY", "1000"));
+        discordClientId = get(file, "discord.client.id", "DISCORD_CLIENT_ID", "");
+        discordClientSecret = get(file, "discord.client.secret", "DISCORD_CLIENT_SECRET", "");
+        sentryDsn = get(file, "sentry.dsn", "SENTRY_DSN", "");
+        sentryEnvironment = get(file, "sentry.environment", "SENTRY_ENVIRONMENT", "production");
+        allowDevLogin = "1".equals(get(file, "allow.dev.login", "ALLOW_DEV_LOGIN", "0"));
 
         discordConfigured = !discordClientId.isBlank() && !discordClientSecret.isBlank();
         sentryConfigured = !sentryDsn.isBlank();
         redirectUri = baseUrl + "/auth/discord/callback";
     }
 
-    // ---- lookup chain: JNDI env entry → properties file → system env var → fallback -----
+    // ---- lookup chain: properties file → env var → fallback -----
 
-    private static String get(Context jndi, Properties file, String jndiKey, String envKey, String fallback) {
-        if (jndi != null) {
-            try {
-                Object v = jndi.lookup(jndiKey);
-                if (v != null && !v.toString().isEmpty()) return v.toString();
-            } catch (NamingException ignored) {}
-        }
-        String v = file.getProperty(jndiKey);
+    private static String get(Properties file, String fileKey, String envKey, String fallback) {
+        String v = file.getProperty(fileKey);
         if (v != null && !v.isEmpty()) return v;
         v = System.getenv(envKey);
         return (v != null && !v.isEmpty()) ? v : fallback;
@@ -94,13 +84,5 @@ public final class Config {
             LOG.info("Loaded config from " + PROPS_FILE);
         } catch (IOException ignored) {}
         return p;
-    }
-
-    private static Context jndiEnv() {
-        try {
-            return (Context) new InitialContext().lookup("java:comp/env");
-        } catch (NamingException e) {
-            return null;
-        }
     }
 }
