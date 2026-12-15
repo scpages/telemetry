@@ -5,6 +5,7 @@
          version="6.0">
 
     <display-name>SCTelemetry Web</display-name>
+    <description>Star Citizen telemetry web interface</description>
 
     <listener>
         <listener-class>io.sctelemetry.web.AppContextListener</listener-class>
