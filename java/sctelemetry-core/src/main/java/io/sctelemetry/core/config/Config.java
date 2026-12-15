@@ -1,6 +1,7 @@
 package io.sctelemetry.core.config;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -38,15 +39,16 @@ public final class Config {
     private static final Path PROPS_FILE = Path.of("/etc/tomcat10/sctelemetry/sctelemetry.properties");
 
     public Config() {
+        Properties bundled = loadBundled();
         Properties file = loadFile();
 
-        host = get(file, "host", "HOST", "0.0.0.0");
-        port = Integer.parseInt(get(file, "port", "PORT", "8080"));
-        baseUrl = get(file, "base.url", "BASE_URL", "http://localhost:8080").replaceAll("/$", "");
-        dataFile = get(file, "data.file", "DATA_FILE",
+        host = get(file, bundled,"host", "HOST", "0.0.0.0");
+        port = Integer.parseInt(get(file, bundled,"port", "PORT", "8080"));
+        baseUrl = get(file, bundled,"base.url", "BASE_URL", "http://localhost:8080").replaceAll("/$", "");
+        dataFile = get(file, bundled, "data.file", "DATA_FILE",
                 System.getProperty("user.home") + "/sctelemetry-data/data.json");
 
-        String secret = get(file, "session.secret", "SESSION_SECRET", "");
+        String secret = get(file, bundled,"session.secret", "SESSION_SECRET", "");
         if (secret.isBlank()) {
             byte[] bytes = new byte[32];
             new SecureRandom().nextBytes(bytes);
@@ -55,26 +57,27 @@ public final class Config {
         }
         sessionSecret = secret;
 
-        defaultHistory = Integer.parseInt(get(file, "default.history", "DEFAULT_HISTORY", "100"));
-        maxHistory = Integer.parseInt(get(file, "max.history", "MAX_HISTORY", "1000"));
-        discordClientId = get(file, "discord.client.id", "DISCORD_CLIENT_ID", "");
-        discordClientSecret = get(file, "discord.client.secret", "DISCORD_CLIENT_SECRET", "");
-        sentryDsn = get(file, "sentry.dsn", "SENTRY_DSN", "");
-        sentryEnvironment = get(file, "sentry.environment", "SENTRY_ENVIRONMENT", "production");
-        allowDevLogin = "1".equals(get(file, "allow.dev.login", "ALLOW_DEV_LOGIN", "0"));
+        defaultHistory = Integer.parseInt(get(file, bundled,"default.history", "DEFAULT_HISTORY", "100"));
+        maxHistory = Integer.parseInt(get(file, bundled,"max.history", "MAX_HISTORY", "1000"));
+        discordClientId = get(file, bundled,"discord.client.id", "DISCORD_CLIENT_ID", "");
+        discordClientSecret = get(file, bundled,"discord.client.secret", "DISCORD_CLIENT_SECRET", "");
+        sentryDsn = get(file, bundled,"sentry.dsn", "SENTRY_DSN", "");
+        sentryEnvironment = get(file, bundled,"sentry.environment", "SENTRY_ENVIRONMENT", "production");
+        allowDevLogin = "1".equals(get(file, bundled,"allow.dev.login", "ALLOW_DEV_LOGIN", "0"));
 
         discordConfigured = !discordClientId.isBlank() && !discordClientSecret.isBlank();
         sentryConfigured = !sentryDsn.isBlank();
         redirectUri = baseUrl + "/auth/discord/callback";
     }
 
-    // ---- lookup chain: properties file → env var → fallback -----
+    // ---- lookup chain: external file → env var → bundled defaults -----
 
-    private static String get(Properties file, String fileKey, String envKey, String fallback) {
-        String v = file.getProperty(fileKey);
+    private static String get(Properties file, Properties bundled, String key, String envKey, String fallback) {
+        String v = file.getProperty(key);
         if (v != null && !v.isEmpty()) return v;
         v = System.getenv(envKey);
-        return (v != null && !v.isEmpty()) ? v : fallback;
+        if (v != null && !v.isEmpty()) return v;
+        return bundled.getProperty(key, fallback);
     }
 
     private static Properties loadFile() {
@@ -82,6 +85,14 @@ public final class Config {
         try (var in = Files.newInputStream(PROPS_FILE)) {
             p.load(in);
             LOG.info("Loaded config from " + PROPS_FILE);
+        } catch (IOException ignored) {}
+        return p;
+    }
+
+    private static Properties loadBundled() {
+        Properties p = new Properties();
+        try (InputStream in = Config.class.getResourceAsStream("/sctelemetry.properties")) {
+            if (in != null) p.load(in);
         } catch (IOException ignored) {}
         return p;
     }
