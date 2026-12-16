@@ -128,6 +128,8 @@ public class RouterFilter implements Filter {
         try {
             match.handler().handle(request, response);
         } catch (Exception e) {
+            java.util.logging.Logger.getLogger("RouterFilter").log(
+                    java.util.logging.Level.SEVERE, "Handler error on " + path, e);
             sentry.report(e, request);
             if (!response.isCommitted()) {
                 response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
