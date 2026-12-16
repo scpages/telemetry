@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.Map;
 
 /** Shared helpers available to all handlers. */
@@ -62,10 +63,25 @@ public abstract class BaseHandler {
     protected User requireUser(HttpServletRequest req, HttpServletResponse res) throws IOException {
         User user = currentUser(req);
         if (user == null) {
-            res.sendRedirect(req.getContextPath() + "/login");
+            res.sendRedirect(resolveCtx(req) + "/login");
             return null;
         }
         return user;
+    }
+
+    // When accessed via the configured base URL (reverse-proxy mode), the context
+    // path is invisible to the browser, so links must not include it.
+    protected String resolveCtx(HttpServletRequest req) {
+        String ctx = req.getContextPath();
+        if (ctx.isEmpty()) return ctx;
+        String configuredBaseUrl = config(req).baseUrl;
+        if (configuredBaseUrl.isBlank()) return ctx;
+        try {
+            String configuredHost = URI.create(configuredBaseUrl).getHost();
+            return req.getServerName().equalsIgnoreCase(configuredHost) ? "" : ctx;
+        } catch (IllegalArgumentException e) {
+            return ctx;
+        }
     }
 
     protected String bearer(HttpServletRequest req) {
@@ -113,9 +129,9 @@ public abstract class BaseHandler {
         req.getRequestDispatcher("/WEB-INF/views/view.jsp").forward(req, res);
     }
 
-    /** Prefix absolute href/action/src paths with the servlet context path. No-op at root context. */
-    protected static String prefixPaths(HttpServletRequest req, String html) {
-        String ctx = req.getContextPath();
+    /** Prefix absolute href/action/src paths with the context path. No-op in reverse-proxy mode. */
+    protected String prefixPaths(HttpServletRequest req, String html) {
+        String ctx = resolveCtx(req);
         if (ctx.isEmpty()) return html;
         return html.replace("href=\"/", "href=\"" + ctx + "/")
                    .replace("action=\"/", "action=\"" + ctx + "/")
