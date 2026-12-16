@@ -89,7 +89,9 @@ public final class Config {
         if (v != null && !v.isEmpty()) return v;
         v = System.getenv(envKey);
         if (v != null && !v.isEmpty()) return v;
-        return bundled.getProperty(key, fallback);
+        v = bundled.getProperty(key);
+        if (v != null && !v.isEmpty()) return v;
+        return fallback;
     }
 
     private static Properties loadFile() {
