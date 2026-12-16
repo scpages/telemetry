@@ -45,8 +45,20 @@ public final class Config {
         host = get(file, bundled,"host", "HOST", "0.0.0.0");
         port = Integer.parseInt(get(file, bundled,"port", "PORT", "8080"));
         baseUrl = get(file, bundled,"base.url", "BASE_URL", "http://localhost:8080").replaceAll("/$", "");
+        String dataBase = System.getProperty("catalina.base", System.getProperty("user.home"));
         dataFile = get(file, bundled, "data.file", "DATA_FILE",
-                System.getProperty("user.home") + "/sctelemetry-data/data.json");
+                dataBase + "/sctelemetry-data/data.json");
+
+        Path dataDir = Path.of(dataFile).getParent();
+        if (dataDir != null && !Files.isDirectory(dataDir)) {
+            try {
+                Files.createDirectories(dataDir);
+                LOG.info("Created data directory " + dataDir);
+            } catch (IOException e) {
+                LOG.severe("Cannot create data directory " + dataDir + " — "
+                        + e.getMessage() + ". Set data.file in config to a writable path.");
+            }
+        }
 
         String secret = get(file, bundled,"session.secret", "SESSION_SECRET", "");
         if (secret.isBlank()) {

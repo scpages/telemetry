@@ -38,6 +38,10 @@ public abstract class BaseHandler {
         return AppContext.discord(req.getServletContext());
     }
 
+    protected io.sctelemetry.sentry.SentryReporter sentry(HttpServletRequest req) {
+        return AppContext.sentry(req.getServletContext());
+    }
+
     // ---- request helpers ------------------------------------------------
 
     @SuppressWarnings("unchecked")

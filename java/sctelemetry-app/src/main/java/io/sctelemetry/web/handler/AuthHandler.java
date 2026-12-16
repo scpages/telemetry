@@ -45,8 +45,10 @@ public class AuthHandler extends BaseHandler {
             session(req).clearOAuthStateCookie(res);
             res.sendRedirect(resolveCtx(req) + "/sources");
         } catch (Exception e) {
-            sendHtml(res, 502, plainPage(req, "Login failed",
-                    "<div class=\"card\">Discord login failed: " + esc(e.getMessage()) + "</div>"));
+            sentry(req).report(e, req);
+            sendHtml(res, 500, plainPage(req, "Login failed",
+                    "<div class=\"card\">Discord login failed: " + esc(e.getMessage())
+                    + " <a href=\"" + resolveCtx(req) + "/login\">Try again</a>.</div>"));
         }
     }
 
