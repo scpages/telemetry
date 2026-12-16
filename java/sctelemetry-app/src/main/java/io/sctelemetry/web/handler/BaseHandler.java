@@ -111,6 +111,7 @@ public abstract class BaseHandler {
         req.setAttribute("active", active);
         req.setAttribute("appVersion", config(req).appVersion);
         req.setAttribute("appTagline", config(req).appTagline);
+        req.setAttribute("ctx", resolveCtx(req));
         // user attribute is already on the request (set by RouterFilter)
         req.setAttribute("body", prefixPaths(req, body));
         res.setStatus(HttpServletResponse.SC_OK);
@@ -124,6 +125,7 @@ public abstract class BaseHandler {
         req.setAttribute("active", "");
         req.setAttribute("appVersion", config(req).appVersion);
         req.setAttribute("appTagline", config(req).appTagline);
+        req.setAttribute("ctx", resolveCtx(req));
         req.setAttribute("body", prefixPaths(req, body));
         res.setStatus(status);
         req.getRequestDispatcher("/WEB-INF/views/view.jsp").forward(req, res);
