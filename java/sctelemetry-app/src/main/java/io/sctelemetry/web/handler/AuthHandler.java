@@ -18,7 +18,7 @@ public class AuthHandler extends BaseHandler {
             return;
         }
         if (config.allowDevLogin) {
-            res.sendRedirect(req.getContextPath() + "/dev-login");
+            res.sendRedirect(resolveCtx(req) + "/dev-login");
             return;
         }
         sendHtml(res, 503, plainPage(req, "Login unavailable",
@@ -43,7 +43,7 @@ public class AuthHandler extends BaseHandler {
             User user = store(req).upsertUserByDiscord(profile.discordId(), profile.username(), profile.avatar());
             session(req).setSession(res, user.id);
             session(req).clearOAuthStateCookie(res);
-            res.sendRedirect(req.getContextPath() + "/sources");
+            res.sendRedirect(resolveCtx(req) + "/sources");
         } catch (Exception e) {
             sendHtml(res, 502, plainPage(req, "Login failed",
                     "<div class=\"card\">Discord login failed: " + esc(e.getMessage()) + "</div>"));
@@ -52,7 +52,7 @@ public class AuthHandler extends BaseHandler {
 
     public void logout(HttpServletRequest req, HttpServletResponse res) throws Exception {
         session(req).clearSession(res);
-        res.sendRedirect(req.getContextPath() + "/");
+        res.sendRedirect(resolveCtx(req) + "/");
     }
 
     public void devLoginForm(HttpServletRequest req, HttpServletResponse res) throws Exception {
@@ -75,12 +75,12 @@ public class AuthHandler extends BaseHandler {
         if (clean.isBlank()) clean = "dev";
         User user = store(req).upsertUserByDiscord("dev:" + clean, clean, null);
         session(req).setSession(res, user.id);
-        res.sendRedirect(req.getContextPath() + "/sources");
+        res.sendRedirect(resolveCtx(req) + "/sources");
     }
 
     // Logged-out centered page layout (no sidebar)
     private String plainPage(HttpServletRequest req, String title, String body) {
-        String ctx = req.getContextPath();
+        String ctx = resolveCtx(req);
         return """
             <!doctype html>
             <html lang="en"><head>
