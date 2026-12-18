@@ -21,7 +21,7 @@ To download this tool, just choose latest relase and download single exe file - 
 ![The Integrator's status window](docs/integrator.png)
 
 ## SCTelemetry - WebApp
-WebApp is a dependency-free Node.js web application with two main parts: an API and a UI.
+WebApp is a Java (Jakarta Servlet) web application deployed on Tomcat 10, with two main parts: an API and a UI.
 ### API
 The WebApp provides API endpoints that let you publish telemetry data from the game.  
 It also includes a collaboration/grouping feature: once configured, multiple game instances (multiple players) can publish their telemetry data into a single group, making it all accessible and readable from one place by anyone in that group.  
@@ -31,17 +31,46 @@ To prevent leaking information to other players, both reading and publishing are
 The WebApp is a full-featured website whose main purpose is to manage the groups, access, and sources of the telemetry data.  
 It supports login via Discord.
 
-The WebApp stores its configuration data locally in JSON, so no database system is required.  
+The WebApp stores its configuration and user data locally in a JSON file (`data.json`), so no database system is required.  
 All telemetry data and history are stored in memory only.
 
-To download this tool, ideally, clone this git repository.  
-You will need Node.js v20 installed. You can then run it via:
+### Building
 ```
-cd web
-cp .env.example .env
-(edit the .env file)  
-node server.js   
+cd java
+mvn clean package -DskipTests
 ```
+The WAR is produced at `java/sctelemetry-app/target/sctelemetry.war`.
+
+### Configuration
+The app reads configuration from these sources (first match wins):
+1. External properties file: `/etc/tomcat10/sctelemetry/sctelemetry.properties`
+2. Environment variables
+3. Bundled defaults (`sctelemetry.properties` in the WAR)
+4. Hardcoded fallback
+
+Required properties for production:
+```properties
+base.url=https://sctelemetry.dodoslav.eu
+session.secret=<random 64-char hex string>
+discord.client.id=<Discord OAuth app client ID>
+discord.client.secret=<Discord OAuth app client secret>
+sentry.dsn=<Bugsink/Sentry DSN>
+sentry.environment=production
+```
+
+### Deployment (production on AS2)
+The app is deployed at `sctelemetry.dodoslav.eu`, proxied via Apache + Cloudflare.
+
+**Deploy a new version:**
+1. Merge to `main`, tag `vX.Y.Z`, create a GitHub release with `sctelemetry.war` attached
+2. Trigger Jenkins job `Star Citizen/Build Tomcat app - SC-Telemetry` — it downloads the WAR from the latest release and deploys to Tomcat
+
+**Infrastructure (one-time setup):**
+Tomcat on AS2 runs with `ProtectSystem=strict`, which makes the filesystem read-only. The app needs a writable directory for `data.json`. This was set up once via Rex Debug (`dodoslavn/host_setup`, branch `sctelemetry-data-dir`):
+- Directory: `/var/lib/tomcat10/sctelemetry-data/` (tomcat:tomcat, 0750)
+- systemd drop-in: `/etc/systemd/system/tomcat10.service.d/sctelemetry-data.conf` adds `ReadWritePaths=/var/lib/tomcat10/sctelemetry-data`
+
+If lost (e.g. OS reinstall), re-run: Jenkins → `Rex/Rex Debug` with `Host=AS2`, `Branch=sctelemetry-data-dir`.
 
 #### Sources
 ![Sources](docs/webapp_sources.png)
