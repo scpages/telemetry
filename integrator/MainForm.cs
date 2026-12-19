@@ -235,7 +235,7 @@ internal sealed class MainForm : Form
     {
         var g = Page();
         Full(g, PageDesc("Star Citizen's local telemetry endpoint (ip:port), used exactly as set. "
-            + "LIVE (4.x) serves on 2942; PTU typically on 50051 — set the one you play."));
+            + "Default is 2942; PTU typically on 50051 — set the one you play."));
         _source.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         Labeled(g, "Game source", _source);
         Labeled(g, "Interval (s)", _interval);

@@ -73,11 +73,6 @@ internal sealed class Worker : IDisposable
                     TelemetryUp = false;
                     wait = IdlePoll;
                 }
-                else if (!_cfg.SendData && !_cfg.LocalServerEnabled && !_cfg.SaveToFile)
-                {
-                    Phase = "idle (all destinations off)";
-                    wait = IdlePoll;
-                }
                 else if (!EnsureSchema())
                 {
                     wait = interval;
@@ -95,9 +90,17 @@ internal sealed class Worker : IDisposable
                         Sent++;
                         Phase = "uploading";
                     }
+                    else if (_cfg.SaveToFile)
+                    {
+                        Phase = "saving to file";
+                    }
+                    else if (_cfg.LocalServerEnabled)
+                    {
+                        Phase = "serving locally";
+                    }
                     else
                     {
-                        Phase = _cfg.SaveToFile ? "saving to file" : "serving locally";
+                        Phase = "collecting";
                     }
                     LastError = null;
                 }

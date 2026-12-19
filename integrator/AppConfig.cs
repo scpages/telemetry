@@ -95,7 +95,7 @@ internal sealed class AppConfig
         sb.AppendLine($"url_ssl_verify = {(UrlSslVerify ? "true" : "false")}");
         sb.AppendLine();
         sb.AppendLine("# The game's local gRPC server (ip:port), used exactly as set — no probing.");
-        sb.AppendLine("# LIVE (4.x) serves on 2942; PTU typically on 50051. Set the one you play.");
+        sb.AppendLine("# Default is 2942; PTU typically on 50051. Set the one you play.");
         sb.AppendLine($"source = {Source}");
         sb.AppendLine();
         sb.AppendLine("# Optional path to StarCitizen.exe (empty = auto-detect).");
