@@ -24,6 +24,7 @@ internal sealed class MainForm : Form
     private readonly ComboBox _auth = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     private readonly TextBox _token = new();
     private readonly TextBox _source = new();
+    private readonly TextBox _passphrase = new();
     private readonly TextBox _interval = new() { Width = 70 };
     private readonly TextBox _schemaPath = new();
     private readonly Label _testResult = new() { AutoSize = true, MaximumSize = new Size(560, 0) };
@@ -237,7 +238,10 @@ internal sealed class MainForm : Form
         Full(g, PageDesc("Star Citizen's local telemetry endpoint (ip:port), used exactly as set. "
             + "Default is 2942; PTU typically on 50051 — set the one you play."));
         _source.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _passphrase.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _passphrase.UseSystemPasswordChar = true;
         Labeled(g, "Game source", _source);
+        Labeled(g, "Passphrase", _passphrase);
         Labeled(g, "Interval (s)", _interval);
 
         var set = new Button { Text = "Set", Width = 90, Height = 28 };
@@ -450,6 +454,7 @@ internal sealed class MainForm : Form
         _token.Text = cfg.Token;
         _token.Enabled = cfg.UseBearer;
         _source.Text = cfg.Source;
+        _passphrase.Text = cfg.Passphrase;
         _interval.Text = cfg.IntervalSeconds.ToString(CultureInfo.InvariantCulture);
         _schemaPath.Text = cfg.SchemaPath;
         _send.Checked = cfg.SendData;
@@ -483,6 +488,7 @@ internal sealed class MainForm : Form
             UseBearer = _auth.SelectedIndex == 1,
             Token = _token.Text.Trim(),
             Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "127.0.0.1:2942",
+            Passphrase = _passphrase.Text.Trim(),
             ExePath = _tray.Config.ExePath,            // not on the form — keep any hand-set path
             SchemaPath = _schemaPath.Text.Trim(),
             IntervalSeconds = secs,

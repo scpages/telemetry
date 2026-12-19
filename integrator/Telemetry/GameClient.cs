@@ -14,17 +14,18 @@ internal sealed class GameClient : IDisposable
 
     private readonly string _endpoint;   // host:port, exactly as configured — no probing
     private readonly string _baseUrl;
+    private readonly string? _passphrase;
     private readonly HttpClient _http;
 
     /// <summary>The ip:port the client talks to.</summary>
     public string CurrentEndpoint => _endpoint;
 
-    public GameClient(string source)
+    public GameClient(string source, string? passphrase = null)
     {
-        // Allow HTTP/2 without TLS (the game server is plain h2c on loopback).
         AppContext.SetSwitch("System.Net.Http.SocketsHttpHandler.Http2UnencryptedSupport", true);
         _endpoint = source.Trim();
         _baseUrl = $"http://{_endpoint}/{Service}/";
+        _passphrase = string.IsNullOrWhiteSpace(passphrase) ? null : passphrase.Trim();
         _http = new HttpClient { DefaultRequestVersion = HttpVersion.Version20 };
     }
 
@@ -70,6 +71,8 @@ internal sealed class GameClient : IDisposable
         };
         req.Content.Headers.TryAddWithoutValidation("Content-Type", "application/grpc");
         req.Headers.TryAddWithoutValidation("TE", "trailers");
+        if (_passphrase != null)
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _passphrase);
         return req;
     }
 

@@ -6,7 +6,7 @@ namespace Integrator;
 /// <summary>
 /// The tool's settings. Backed by a simple INI file, editable from the Settings
 /// window or by hand. Keys: interval, url, auth, token, url_ssl_verify, source, exe,
-/// schema, send_data, local_server, local_bind, local_port, file_save, file_path.
+/// passphrase, schema, send_data, local_server, local_bind, local_port, file_save, file_path.
 /// </summary>
 internal sealed class AppConfig
 {
@@ -16,6 +16,7 @@ internal sealed class AppConfig
     public string Token { get; set; } = "";                 // bearer token sent on upload
     public bool UrlSslVerify { get; set; } = true;
     public string Source { get; set; } = "127.0.0.1:2942";   // used verbatim; no probing/fallback
+    public string Passphrase { get; set; } = "";            // game telemetry passphrase (empty = none)
     public string ExePath { get; set; } = "";               // empty = auto-detect
     public string SchemaPath { get; set; } = "";            // optional .protoset; overrides exe extraction
 
@@ -55,6 +56,7 @@ internal sealed class AppConfig
         if (ini.TryGetValue("token", out var token)) cfg.Token = token.Trim();
         if (ini.TryGetValue("url_ssl_verify", out var verify)) cfg.UrlSslVerify = ParseBool(verify, true);
         if (ini.TryGetValue("source", out var source) && source.Trim().Length > 0) cfg.Source = source.Trim();
+        if (ini.TryGetValue("passphrase", out var pass)) cfg.Passphrase = pass.Trim();
         if (ini.TryGetValue("exe", out var exe)) cfg.ExePath = exe.Trim();
         if (ini.TryGetValue("schema", out var schema)) cfg.SchemaPath = schema.Trim();
 
@@ -97,6 +99,10 @@ internal sealed class AppConfig
         sb.AppendLine("# The game's local gRPC server (ip:port), used exactly as set — no probing.");
         sb.AppendLine("# Default is 2942; PTU typically on 50051. Set the one you play.");
         sb.AppendLine($"source = {Source}");
+        sb.AppendLine();
+        sb.AppendLine("# Game telemetry passphrase (empty = no authentication).");
+        sb.AppendLine("# Must match the passphrase set in the game's options.");
+        sb.AppendLine($"passphrase = {Passphrase}");
         sb.AppendLine();
         sb.AppendLine("# Optional path to StarCitizen.exe (empty = auto-detect).");
         sb.AppendLine($"exe = {ExePath}");

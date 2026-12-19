@@ -46,7 +46,7 @@ internal sealed class Worker : IDisposable
     public Worker(AppConfig cfg)
     {
         _cfg = cfg;
-        _game = new GameClient(cfg.Source);
+        _game = new GameClient(cfg.Source, cfg.Passphrase);
         _uploader = new Uploader(cfg.Url, cfg.UrlSslVerify, cfg.EffectiveToken);
     }
 
