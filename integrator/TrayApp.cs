@@ -32,8 +32,16 @@ internal sealed class TrayApp : IDisposable
         _tray = new NotifyIcon { Text = "SCTelemetry Integrator", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowWindow();
 
-        _local = new LocalServer(() => _worker?.LastFrame);
-        StartWorker(paused: false);
+        _local = new LocalServer(
+            () => _worker?.LastFrame,
+            ct => _worker is { } w ? w.ListActionsJsonAsync(ct) : Task.FromResult("null"),
+            (name, holdMs, ct, source, body) => _worker is { } w
+                ? w.TriggerActionAsync(name, holdMs, ct, source, body)
+                : Task.FromException<string>(new InvalidOperationException("worker not started")),
+            (source, ct) => _worker is { } w
+                ? w.ForcePullAsync(ct, source)
+                : Task.FromException<string>(new InvalidOperationException("worker not started")));
+        StartWorker();
         ConfigureLocal();
         UpdateIcon();
 
@@ -43,19 +51,28 @@ internal sealed class TrayApp : IDisposable
         ShowWindow();   // show on first launch
     }
 
-    private void StartWorker(bool paused)
+    /// <summary>Start a fresh worker — re-detects the game, re-resolves the exe, reloads the
+    /// schema and re-probes the port. Replaces any existing worker.</summary>
+    private void StartWorker()
     {
         _worker?.Dispose();
         _worker = new Worker(_cfg);
-        _worker.Start(paused);
+        _worker.Start();
+    }
+
+    /// <summary>Tear the worker down completely so nothing is probed until the next Start.</summary>
+    private void StopWorker()
+    {
+        _worker?.Dispose();
+        _worker = null;
     }
 
     public void ApplyConfig(AppConfig cfg)
     {
-        bool wasPaused = _worker?.Paused ?? false;
+        bool wasRunning = _worker != null;
         _cfg = cfg;
         try { cfg.Save(AppCore.ConfigPath); } catch { }
-        StartWorker(wasPaused);
+        if (wasRunning) StartWorker();   // restart with the new config; stays stopped if it was
         ConfigureLocal();
     }
 
@@ -67,8 +84,7 @@ internal sealed class TrayApp : IDisposable
 
     public void ToggleRun()
     {
-        if (_worker == null) { StartWorker(false); return; }
-        if (_worker.Paused) _worker.Resume(); else _worker.Pause();
+        if (_worker == null) StartWorker(); else StopWorker();
     }
 
     // Live toggles (the worker reads _cfg each tick, so no restart needed for these).
@@ -87,6 +103,14 @@ internal sealed class TrayApp : IDisposable
     {
         _cfg.SaveToFile = on;
         _cfg.FilePath = filePath?.Trim() ?? "";
+        SaveCfg();
+    }
+
+    public void SetEventLog(bool on, string path, int maxMb)
+    {
+        _cfg.EventLogEnabled = on;
+        _cfg.EventLogPath = path?.Trim() ?? "";
+        _cfg.EventLogMaxMb = maxMb > 0 ? maxMb : 10;
         SaveCfg();
     }
 
@@ -110,17 +134,16 @@ internal sealed class TrayApp : IDisposable
     private Color StatusColor()
     {
         var w = _worker;
-        if (string.IsNullOrWhiteSpace(_cfg.Url) || w == null || w.Paused) return Theme.Orange;  // not configured / stopped
-        if (!w.GameRunning) return Theme.Grey;                                                   // no game
-        if (w.LastOkUtc is { } ok && (DateTime.UtcNow - ok).TotalSeconds < 15) return Theme.Green; // uploading
-        return Theme.Red;                                                                        // game up but telemetry/upload issue
+        if (w == null) return Theme.Orange;                           // stopped
+        if (!w.GameRunning) return Theme.Grey;                        // waiting for game
+        if (w.TelemetryUp && w.LastError == null) return Theme.Green; // telemetry flowing to its destination(s)
+        return Theme.Red;                                             // game up but telemetry/upload issue
     }
 
     private string StatusText()
     {
         var w = _worker;
         if (w == null) return "stopped";
-        if (w.Paused) return "stopped";
         if (!w.GameRunning) return "waiting for game";
         if (w.LastError != null) return "error: " + Trim(w.LastError, 40);
         if (w.LastOkUtc is { } ok) return $"uploading · {w.Sent} sent · {(int)(DateTime.UtcNow - ok).TotalSeconds}s ago";

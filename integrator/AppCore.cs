@@ -58,13 +58,39 @@ internal static class AppCore
                 "Could not find StarCitizen.exe. Set 'exe' in config.ini to its full path.");
     }
 
-    public static Schema LoadSchema(AppConfig cfg)
+    /// <summary>Resolve the game exe for display/diagnostics; null instead of throwing.</summary>
+    public static string? TryResolveExe(AppConfig cfg)
     {
-        string exe = ResolveExe(cfg);
-        return SchemaStore.Load(exe, CacheDir);
+        try { return ResolveExe(cfg); } catch { return null; }
     }
+
+    /// <summary>Load the telemetry schema and report which file it came from (manual .protoset
+    /// override, or the .protoset extracted from the exe and cached under LocalAppData).</summary>
+    public static Schema LoadSchema(AppConfig cfg, out string sourcePath)
+    {
+        if (cfg.SchemaPath.Length > 0)
+        {
+            sourcePath = cfg.SchemaPath;
+            return SchemaStore.LoadFromFile(cfg.SchemaPath);
+        }
+        string exe = ResolveExe(cfg);
+        return SchemaStore.Load(exe, CacheDir, out sourcePath);
+    }
+
+    /// <summary>Write the exe's telemetry schema out as a .protoset the user can keep and
+    /// point <c>schema</c> at later (e.g. once a patch breaks exe extraction).</summary>
+    public static void ExportSchema(AppConfig cfg, string outPath) =>
+        SchemaStore.ExportFromExe(ResolveExe(cfg), outPath);
 
     public static string RootType(Schema schema) =>
         schema.FindMessageEndingWith("TelemetryStreamResponse")
         ?? ".sc.game.telemetry.v1.TelemetryStreamResponse";
+
+    public static string ListActionsResponseType(Schema schema) =>
+        schema.FindMessageEndingWith("ListTriggerableActionsResponse")
+        ?? ".sc.game.telemetry.v1.ListTriggerableActionsResponse";
+
+    public static string TriggerResponseType(Schema schema) =>
+        schema.FindMessageEndingWith("TriggerGameActionResponse")
+        ?? ".sc.game.telemetry.v1.TriggerGameActionResponse";
 }

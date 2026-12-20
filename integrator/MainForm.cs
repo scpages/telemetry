@@ -11,39 +11,49 @@ internal sealed class MainForm : Form
     private readonly TrayApp _tray;
 
     // status indicators
-    private readonly Label _dotGame = Dot(), _dotTele = Dot(), _dotSchema = Dot(), _dotUpload = Dot();
-    private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new(), _lblUpload = new();
+    private readonly Label _dotGame = Dot(), _dotTele = Dot(), _dotSchema = Dot();
+    private readonly Label _lblGame = new(), _lblTele = new(), _lblSchema = new();
+    private readonly Label _lblGamePath = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
+    private readonly Label _lblTeleEndpoint = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
+    private readonly Label _lblSchemaErr = new() { AutoSize = true, ForeColor = Theme.Red, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
+    private readonly Label _lblSchemaSrc = new() { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(560, 0), Margin = new Padding(22, 0, 0, 6), Visible = false };
 
     // settings
-    private readonly TextBox _url = new() { Width = 340 };
+    private readonly TextBox _url = new();
     private readonly CheckBox _ssl = new() { Text = "Verify TLS certificate", AutoSize = true };
     private readonly ComboBox _auth = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
-    private readonly TextBox _token = new() { Width = 340 };
-    private readonly TextBox _source = new() { Width = 180 };
+    private readonly TextBox _token = new();
+    private readonly TextBox _source = new();
+    private readonly TextBox _passphrase = new();
     private readonly TextBox _interval = new() { Width = 70 };
-    private readonly Label _testResult = new() { AutoSize = true, MaximumSize = new Size(440, 0) };
+    private readonly TextBox _schemaPath = new();
+    private readonly Label _testResult = new() { AutoSize = true, MaximumSize = new Size(560, 0) };
 
     // controls
     private readonly Button _startStop = new() { Width = 120, Height = 32 };
+    private readonly Button _btnPull    = new() { Text = "Pull now",                    Width = 120, Height = 30, Enabled = false };
+    private readonly Button _btnData    = new() { Text = "Show latest telemetry data",  Width = 210, Height = 30, Enabled = false };
+    private readonly Button _btnActions = new() { Text = "Show actions",                Width = 140, Height = 30, Enabled = false };
     private readonly CheckBox _send = new() { Text = "Send data to the server (upload)", AutoSize = true };
-    private readonly Label _lastUpload = new() { AutoSize = true };
 
     // local server
     private readonly CheckBox _localOn = new() { Text = "Expose latest frame over local HTTP (no auth)", AutoSize = true };
-    private readonly TextBox _localBind = new() { Width = 180 };
+    private readonly TextBox _localBind = new();
     private readonly TextBox _localPort = new() { Width = 70 };
-    private readonly Label _localStatus = new() { AutoSize = true };
-    private readonly Button _localOpen = new() { Text = "Open in browser", Width = 150, Height = 28, Enabled = false };
+    private readonly List<Button> _openBtns = new();
 
     // save-to-file destination
     private readonly CheckBox _fileOn = new() { AutoSize = true };
-    private readonly TextBox _filePath = new() { Width = 320 };
+    private readonly TextBox _filePath = new();
 
-    // always-visible destinations toggle bar (sits above every page)
-    private readonly FlowLayoutPanel _destbar = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Padding = new Padding(12, 2, 0, 6), Margin = new Padding(0) };
+    // event log settings
+    private readonly CheckBox _logOn = new() { AutoSize = true };
+    private readonly TextBox _logPath = new();
+    private readonly TextBox _logMaxMb = new() { Width = 60 };
+
 
     // tabs
-    private readonly FlowLayoutPanel _tabbar = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Padding = new Padding(10, 8, 0, 0), Margin = new Padding(0) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 150, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 10, 8, 8), AutoScroll = true };
     private readonly Panel _host = new() { Dock = DockStyle.Fill };
     private readonly List<(Button btn, Control page)> _tabs = new();
 
@@ -53,33 +63,34 @@ internal sealed class MainForm : Form
     public MainForm(TrayApp tray, AppConfig cfg)
     {
         _tray = tray;
-        Text = "SCTelemetry Integrator";
+        Text = $"SCTelemetry Integrator v{AppCore.Version}";
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
-        ClientSize = new Size(524, 500);
+        ClientSize = new Size(720, 520);
         BackColor = Theme.Bg;
         if (AppCore.AppIcon is { } appIcon) Icon = appIcon;
 
         _auth.Items.AddRange(new object[] { "None", "Bearer" });
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, BackColor = Theme.Bg };
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Theme.Bg };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = Header();
+        var body = new Panel { Dock = DockStyle.Fill };
+        body.Controls.Add(_host);   // fill — added first so it takes the space left of the sidebar
+        body.Controls.Add(_nav);    // left sidebar
         root.Controls.Add(header, 0, 0);
-        root.Controls.Add(_tabbar, 0, 1);
-        root.Controls.Add(BuildDestBar(), 0, 2);
-        root.Controls.Add(_host, 0, 3);
+        root.Controls.Add(body, 0, 1);
         Controls.Add(root);
 
         AddTab("Status", StatusPage());
-        AddTab("Destination", DestinationPage());
         AddTab("Telemetry", TelemetryPage());
+        AddTab("Metadata", MetadataPage());
+        AddTab("Upload", DestinationPage());
         AddTab("Local server", LocalServerPage());
         AddTab("File", FilePage());
+        AddTab("Log", LogPage());
         AddTab("About", AboutPage());
 
         LoadFrom(cfg);
@@ -89,8 +100,8 @@ internal sealed class MainForm : Form
         // and only the content host as the lighter "card".
         root.BackColor = Theme.Bg;
         header.BackColor = Theme.Bg;
-        _tabbar.BackColor = Theme.Bg;
-        _destbar.BackColor = Theme.Bg;
+        body.BackColor = Theme.Bg;
+        _nav.BackColor = Theme.Bg;
         _host.BackColor = Theme.Panel;
         Select(_tabs[0].btn.Text);
 
@@ -100,6 +111,7 @@ internal sealed class MainForm : Form
         _send.CheckedChanged += (_, _) => { if (!_loading) _tray.SetSendData(_send.Checked); };
         _localOn.CheckedChanged += (_, _) => { if (!_loading) { _tray.SetLocal(_localOn.Checked, _localBind.Text.Trim(), ParsePort()); Refresh_(); } };
         _fileOn.CheckedChanged += (_, _) => { if (!_loading) { _tray.SetFile(_fileOn.Checked, _filePath.Text.Trim()); Refresh_(); } };
+        _logOn.CheckedChanged += (_, _) => { if (!_loading) SaveLog(); };
 
         _timer.Tick += (_, _) => Refresh_();
         _timer.Start();
@@ -115,14 +127,14 @@ internal sealed class MainForm : Form
 
         var b = new Button
         {
-            Text = name, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(70, 30), Padding = new Padding(10, 0, 10, 0),
-            FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 3, 0),
-            Font = new Font("Segoe UI", 9f), TabStop = false,
+            Text = name, Width = 130, Height = 34,
+            TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 0, 0),
+            FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 0, 2),
+            Font = new Font("Segoe UI", 9.5f), TabStop = false,
         };
         b.FlatAppearance.BorderSize = 0;
         b.Click += (_, _) => Select(name);
-        _tabbar.Controls.Add(b);
+        _nav.Controls.Add(b);
         _tabs.Add((b, page));
     }
 
@@ -135,7 +147,7 @@ internal sealed class MainForm : Form
             if (on) page.BringToFront();
             btn.BackColor = on ? Theme.Panel : Theme.Bg;
             btn.ForeColor = on ? Theme.Accent : Theme.Muted;
-            btn.Font = new Font("Segoe UI", 9f, on ? FontStyle.Bold : FontStyle.Regular);
+            btn.Font = new Font("Segoe UI", 9.5f, on ? FontStyle.Bold : FontStyle.Regular);
         }
     }
 
@@ -154,21 +166,54 @@ internal sealed class MainForm : Form
     {
         var g = Page();
         Full(g, StatusLine(_dotGame, _lblGame));
-        Full(g, StatusLine(_dotTele, _lblTele));
+        Full(g, _lblGamePath);
         Full(g, StatusLine(_dotSchema, _lblSchema));
-        Full(g, StatusLine(_dotUpload, _lblUpload));
+        Full(g, _lblSchemaSrc);
+        Full(g, _lblSchemaErr);
+        Full(g, StatusLine(_dotTele, _lblTele));
+        Full(g, _lblTeleEndpoint);
 
         _startStop.Click += (_, _) => { _tray.ToggleRun(); Refresh_(); };
         Full(g, Spacer(6));
-        Full(g, _startStop);
-        _lastUpload.ForeColor = Theme.Muted;
-        Full(g, _lastUpload);
+        _startStop.Margin = new Padding(0, 4, 0, 0);
+        Full(g, _startStop);   // "Open in browser" lives on the Local server tab, where it has context
+
+        // Live actions — enabled only once telemetry is actually flowing (see Refresh_).
+        _btnPull.Click += async (_, _) => await OnForcePull(_btnPull);
+        _btnData.Click += async (_, _) => await OnShowData();
+        _btnActions.Click += async (_, _) => await OnShowActions(_btnActions);
+        var actions = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 4), WrapContents = false };
+        actions.Controls.Add(_btnPull); actions.Controls.Add(_btnData); actions.Controls.Add(_btnActions);
+        Full(g, actions);
+        return g;
+    }
+
+    private Control MetadataPage()
+    {
+        var g = Page();
+        Full(g, PageDesc("The telemetry schema (protobuf metadata) turns the game's raw frames into named "
+            + "fields; it is read from StarCitizen.exe by default (status on the Status tab). Point to a "
+            + ".protoset file to load it by hand (e.g. if a patch breaks exe extraction); Export saves the "
+            + "current exe's schema so you can reuse it later."));
+        _schemaPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        Labeled(g, "Schema file", _schemaPath);
+        var browse = new Button { Text = "Browse…", Width = 90, Height = 26 };
+        browse.Click += (_, _) => BrowseSchema();
+        var export = new Button { Text = "Export from exe…", Width = 150, Height = 26 };
+        export.Click += (_, _) => ExportSchema();
+        var schemaBtns = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 4), WrapContents = false };
+        schemaBtns.Controls.Add(browse); schemaBtns.Controls.Add(export);
+        Full(g, schemaBtns);
         return g;
     }
 
     private Control DestinationPage()
     {
         var g = Page();
+        Full(g, PageDesc("Configure HTTP endpoint where to send game data collected from the telemetry."));
+        _send.Text = "Enable upload";
+        Full(g, _send);
+        Full(g, Spacer(4));
         _url.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _token.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         Labeled(g, "Upload URL", _url);
@@ -184,51 +229,59 @@ internal sealed class MainForm : Form
         buttons.Controls.Add(save); buttons.Controls.Add(test);
         Full(g, buttons);
         Full(g, _testResult);
-        Full(g, new Label { Text = "POSTs the decoded JSON to the URL above. Toggle sending in the Destinations bar.", AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(460, 0), Tag = "keep" });
         return g;
     }
 
     private Control TelemetryPage()
     {
         var g = Page();
+        Full(g, PageDesc("Star Citizen's local telemetry endpoint (ip:port), used exactly as set. "
+            + "Default is 2942; PTU typically on 50051 — set the one you play."));
+        _source.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _passphrase.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _passphrase.UseSystemPasswordChar = true;
         Labeled(g, "Game source", _source);
+        Labeled(g, "Passphrase", _passphrase);
         Labeled(g, "Interval (s)", _interval);
 
-        var data = new Button { Text = "Show latest data", Width = 160, Height = 30 };
-        data.Click += async (_, _) => await OnShowData();
-        Full(g, Spacer(4));
-        Full(g, data);
-        Full(g, new Label { Text = "Pulls one frame and shows it two ways: raw field numbers from gRPC, and the polished JSON with names.", AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(460, 0), Tag = "keep" });
+        var set = new Button { Text = "Set", Width = 90, Height = 28 };
+        set.Click += (_, _) => OnSave();
+        Full(g, set);
         return g;
     }
 
     private Control LocalServerPage()
     {
         var g = Page();
+        Full(g, PageDesc("Start a minimalistic local HTTP server for integrations with components working as HTTP clients."));
+        _localOn.Text = "Enable local HTTP server";
+        Full(g, _localOn);
+        Full(g, Spacer(4));
+        _localBind.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         Labeled(g, "Bind address", _localBind);
         Labeled(g, "Port", _localPort);
-        Full(g, Spacer(2));
-        Full(g, _localStatus);
-        _localOpen.Click += (_, _) => OpenUrl(LocalUrl());
-        Full(g, _localOpen);
-        Full(g, new Label { Text = "Serves the latest frame with no auth. Add ?path=a.b.c for one value.\nEnable it in the Destinations bar.", AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(460, 0), Tag = "keep" });
+        Full(g, Spacer(4));
+        Full(g, MakeOpenBtn());
         return g;
     }
 
     private Control FilePage()
     {
         var g = Page();
+        Full(g, PageDesc("Save latest data from the telemetry into a local file."));
+        _fileOn.Text = "Enable save to file";
+        Full(g, _fileOn);
+        Full(g, Spacer(4));
         _filePath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         Labeled(g, "File path", _filePath);
 
-        var save = new Button { Text = "Save", Width = 90, Height = 28 };
+        var save = new Button { Text = "Set", Width = 90, Height = 28 };
         save.Click += (_, _) => _tray.SetFile(_fileOn.Checked, _filePath.Text.Trim());
         var browse = new Button { Text = "Browse…", Width = 100, Height = 28 };
         browse.Click += (_, _) => BrowseFile();
         var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 4) };
         buttons.Controls.Add(save); buttons.Controls.Add(browse);
         Full(g, buttons);
-        Full(g, new Label { Text = "Writes the latest frame (the uploaded JSON) to this file every cycle, overwriting it.\nEnable it in the Destinations bar.", AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(460, 0), Tag = "keep" });
         return g;
     }
 
@@ -246,25 +299,84 @@ internal sealed class MainForm : Form
         if (!_loading) _tray.SetFile(_fileOn.Checked, _filePath.Text.Trim());
     }
 
-    /// <summary>The always-visible "Destinations:" strip with the three enable toggles.</summary>
-    private Control BuildDestBar()
+    private void BrowseSchema()
     {
-        var lbl = new Label { Text = "Destinations:", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 4, 10, 0), Tag = "keep" };
-        _send.Text = "Upload"; _send.Margin = new Padding(0, 3, 14, 0);
-        _localOn.Text = "Local server"; _localOn.Margin = new Padding(0, 3, 14, 0);
-        _fileOn.Text = "Save to file"; _fileOn.Margin = new Padding(0, 3, 0, 0);
-        _destbar.Controls.Add(lbl);
-        _destbar.Controls.Add(_send);
-        _destbar.Controls.Add(_localOn);
-        _destbar.Controls.Add(_fileOn);
-        return _destbar;
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Load telemetry schema (.protoset)",
+            Filter = "Protoset|*.protoset;*.bin|All files|*.*",
+            FileName = Path.GetFileName(_schemaPath.Text.Trim()),
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _schemaPath.Text = dlg.FileName;
+        if (!_loading) OnSave();
+    }
+
+    private void ExportSchema()
+    {
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Export telemetry schema",
+            Filter = "Protoset|*.protoset|All files|*.*",
+            FileName = "telemetry.protoset",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            AppCore.ExportSchema(_tray.Config, dlg.FileName);
+            MessageBox.Show(this, "Schema exported to:\n" + dlg.FileName, "Export schema", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show(this, e.Message, "Export schema", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private Control LogPage()
+    {
+        var g = Page();
+        Full(g, PageDesc("Record all interactions and traffic to a JSON based log file. Useful for debugging."));
+        _logOn.Text = "Enable event log";
+        Full(g, _logOn);
+        _logPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        Labeled(g, "Log file path", _logPath);
+        Labeled(g, "Max size (MB)", _logMaxMb);
+
+        var save = new Button { Text = "Save", Width = 90, Height = 28 };
+        save.Click += (_, _) => SaveLog();
+        var browse = new Button { Text = "Browse…", Width = 100, Height = 28 };
+        browse.Click += (_, _) => BrowseLog();
+        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 4) };
+        buttons.Controls.Add(save); buttons.Controls.Add(browse);
+        Full(g, buttons);
+        return g;
+    }
+
+    private void SaveLog()
+    {
+        int maxMb = int.TryParse(_logMaxMb.Text.Trim(), out var m) && m > 0 ? m : 10;
+        _tray.SetEventLog(_logOn.Checked, _logPath.Text.Trim(), maxMb);
+    }
+
+    private void BrowseLog()
+    {
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Event log file",
+            Filter = "JSON Lines|*.jsonl|All files|*.*",
+            FileName = _logPath.Text.Trim().Length > 0 ? Path.GetFileName(_logPath.Text.Trim()) : "events.jsonl",
+            OverwritePrompt = false,
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _logPath.Text = dlg.FileName;
+        SaveLog();
     }
 
     private Control AboutPage()
     {
         var g = Page();
         Full(g, new Label { Text = "SCTELEMETRY Integrator", AutoSize = true, ForeColor = Theme.Accent, Font = new Font("Segoe UI", 12, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4), Tag = "keep" });
-        Full(g, new Label { Text = "Reads Star Citizen's local gRPC telemetry, decodes it to readable JSON\nand uploads it (and/or serves it locally). Zero dependencies.", AutoSize = true, ForeColor = Theme.Text, MaximumSize = new Size(470, 0) });
+        Full(g, new Label { Text = "Reads Star Citizen's local gRPC telemetry, decodes it to readable JSON\nand uploads it (and/or serves it locally). Zero dependencies.", AutoSize = true, ForeColor = Theme.Text, MaximumSize = new Size(560, 0) });
         Full(g, Spacer(8));
         Full(g, new Label { Text = $"Version {AppCore.Version}", AutoSize = true, ForeColor = Theme.Muted, Tag = "keep" });
         var link = new LinkLabel { Text = AppCore.Repo, AutoSize = true };
@@ -284,6 +396,20 @@ internal sealed class MainForm : Form
     }
 
     // ---- layout helpers ----
+
+    private Button MakeOpenBtn()
+    {
+        var b = new Button { Text = "Open in browser", Width = 150, Height = 28, Enabled = false };
+        b.Click += (_, _) => OpenUrl(LocalUrl());
+        _openBtns.Add(b);
+        return b;
+    }
+
+    private static Label PageDesc(string text) => new()
+    {
+        Text = text, AutoSize = true, ForeColor = Theme.Muted,
+        MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 8), Tag = "keep",
+    };
 
     private static Label Dot() => new() { Text = "●", AutoSize = true, Font = new Font("Segoe UI", 11), ForeColor = Theme.Grey, Margin = new Padding(0, 2, 6, 2) };
 
@@ -328,13 +454,18 @@ internal sealed class MainForm : Form
         _token.Text = cfg.Token;
         _token.Enabled = cfg.UseBearer;
         _source.Text = cfg.Source;
+        _passphrase.Text = cfg.Passphrase;
         _interval.Text = cfg.IntervalSeconds.ToString(CultureInfo.InvariantCulture);
+        _schemaPath.Text = cfg.SchemaPath;
         _send.Checked = cfg.SendData;
         _localOn.Checked = cfg.LocalServerEnabled;
         _localBind.Text = cfg.LocalBind;
         _localPort.Text = cfg.LocalPort.ToString(CultureInfo.InvariantCulture);
         _fileOn.Checked = cfg.SaveToFile;
         _filePath.Text = cfg.FilePath;
+        _logOn.Checked = cfg.EventLogEnabled;
+        _logPath.Text = cfg.EventLogPath;
+        _logMaxMb.Text = cfg.EventLogMaxMb.ToString(CultureInfo.InvariantCulture);
         _loading = false;
     }
 
@@ -356,7 +487,10 @@ internal sealed class MainForm : Form
             UrlSslVerify = _ssl.Checked,
             UseBearer = _auth.SelectedIndex == 1,
             Token = _token.Text.Trim(),
-            Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "127.0.0.1:50051",
+            Source = _source.Text.Trim().Length > 0 ? _source.Text.Trim() : "127.0.0.1:2942",
+            Passphrase = _passphrase.Text.Trim(),
+            ExePath = _tray.Config.ExePath,            // not on the form — keep any hand-set path
+            SchemaPath = _schemaPath.Text.Trim(),
             IntervalSeconds = secs,
             SendData = _send.Checked,
             LocalServerEnabled = _localOn.Checked,
@@ -364,6 +498,9 @@ internal sealed class MainForm : Form
             LocalPort = ParsePort(),
             SaveToFile = _fileOn.Checked,
             FilePath = _filePath.Text.Trim(),
+            EventLogEnabled = _logOn.Checked,
+            EventLogPath = _logPath.Text.Trim(),
+            EventLogMaxMb = int.TryParse(_logMaxMb.Text.Trim(), out var logMb) && logMb > 0 ? logMb : 10,
         };
     }
 
@@ -390,6 +527,16 @@ internal sealed class MainForm : Form
         catch (Exception e) { _testResult.ForeColor = Theme.Red; _testResult.Text = e.Message; }
     }
 
+    private async Task OnForcePull(Button btn)
+    {
+        Worker? w = _tray.CurrentWorker;
+        if (w == null) { return; }
+        btn.Enabled = false;
+        try { await w.ForcePullAsync(CancellationToken.None, "UI pull"); }
+        catch (Exception e) { MessageBox.Show(this, e.Message, "Pull failed", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        finally { btn.Enabled = true; }
+    }
+
     private async Task OnShowData()
     {
         Worker? w = _tray.CurrentWorker;
@@ -404,45 +551,90 @@ internal sealed class MainForm : Form
         catch (Exception e) { MessageBox.Show(this, e.Message, "Latest data", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
+    private async Task OnShowActions(Button btn)
+    {
+        Worker? w = _tray.CurrentWorker;
+        if (w == null) { MessageBox.Show(this, "Not started yet.", "Actions"); return; }
+        if (!w.GameRunning) { MessageBox.Show(this, "The game is not running.", "Actions"); return; }
+        btn.Enabled = false;
+        try
+        {
+            string json = await w.ListActionsJsonAsync(CancellationToken.None);
+            using var f = DataForm.SinglePane("Triggerable actions", json);
+            f.ShowDialog(this);
+        }
+        catch (Exception e) { MessageBox.Show(this, e.Message, "Actions", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        finally { btn.Enabled = true; }
+    }
+
     private void Refresh_()
     {
         Worker? w = _tray.CurrentWorker;
-        bool running = w != null && !w.Paused;
-        _startStop.Text = running ? "■  Stop" : "▶  Start";
+        _startStop.Text = w != null ? "■  Stop" : "▶  Start";
 
-        Set(_dotGame, _lblGame, "Game running", w?.GameRunning == true, "yes", "no");
-        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w?.TelemetryUp == true, "connected", w?.GameRunning == true ? "down" : "idle", neutralWhenGameOff: true, gameOn: w?.GameRunning == true);
-        Set(_dotSchema, _lblSchema, "Telemetry metadata", w?.SchemaLoaded == true, "loaded", "not loaded");
-
-        if (!_tray.Config.SendData)
+        if (w == null)   // stopped: the worker is torn down, so nothing is probed
         {
-            _dotUpload.ForeColor = Theme.Grey;
-            _lblUpload.Text = "Upload endpoint: sending off";
-            _lblUpload.ForeColor = Theme.Muted;
+            Stopped(_dotGame, _lblGame, "Game running");
+            Stopped(_dotSchema, _lblSchema, "Telemetry metadata");
+            Stopped(_dotTele, _lblTele, "Game telemetry (gRPC)");
+            _lblGamePath.Visible = false;
+            _lblSchemaErr.Visible = false;
+            _lblSchemaSrc.Visible = false;
+            _lblTeleEndpoint.Visible = false;
+            foreach (var b in _openBtns) b.Enabled = _tray.Local.Running;
+            _btnPull.Enabled = _btnData.Enabled = _btnActions.Enabled = false;
+            _tray.UpdateIcon();
+            return;
         }
-        else
+
+        Set(_dotGame, _lblGame, "Game running", w.GameRunning, "yes", "no");
+        if (w.GameRunning)
         {
-            Set(_dotUpload, _lblUpload, "Upload endpoint", w?.UploadUp == true, "ok", (w?.LastError != null) ? "error" : "unknown");
+            _lblGamePath.Visible = true;
+            _lblGamePath.Text = w.GameExePath is { Length: > 0 } p
+                ? p
+                : "binary not found — set 'exe' in config.ini";
         }
+        else _lblGamePath.Visible = false;
 
-        _lastUpload.Text = w?.LastOkUtc is { } ok
-            ? "Last successful upload: " + ok.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
-            : "Last successful upload: never";
-        _lastUpload.ForeColor = Theme.Muted;
+        Set(_dotSchema, _lblSchema, "Telemetry metadata", w.SchemaLoaded, "loaded", "not loaded", neutralWhenGameOff: true, gameOn: w.GameRunning);
+        if (w.SchemaLoaded && w.SchemaSource is { Length: > 0 } src)
+        {
+            _lblSchemaSrc.Visible = true;
+            _lblSchemaSrc.Text = src;
+        }
+        else _lblSchemaSrc.Visible = false;
+        if (w.GameRunning && !w.SchemaLoaded && w.LastError is { } err && err.StartsWith("schema:", StringComparison.Ordinal))
+        {
+            _lblSchemaErr.Visible = true;
+            _lblSchemaErr.Text = err;
+        }
+        else _lblSchemaErr.Visible = false;
 
-        UpdateLocalStatus();
+        Set(_dotTele, _lblTele, "Game telemetry (gRPC)", w.TelemetryUp, "connected", w.GameRunning ? "down" : "idle", neutralWhenGameOff: true, gameOn: w.GameRunning);
+        if (w.TelemetryUp)
+        {
+            _lblTeleEndpoint.Visible = true;
+            _lblTeleEndpoint.Text = w.TelemetryEndpoint;
+        }
+        else _lblTeleEndpoint.Visible = false;
+
+        bool open = _tray.Local.Running;
+        foreach (var b in _openBtns) b.Enabled = open;
+
+        bool grpcUp = w.TelemetryUp;
+        _btnPull.Enabled = grpcUp;
+        _btnData.Enabled = grpcUp;
+        _btnActions.Enabled = grpcUp;
+
         _tray.UpdateIcon();
     }
 
-    private void UpdateLocalStatus()
+    private static void Stopped(Label dot, Label text, string caption)
     {
-        LocalServer ls = _tray.Local;
-        if (!_tray.Config.LocalServerEnabled) { _localStatus.Text = "Status: off"; _localStatus.ForeColor = Theme.Muted; }
-        else if (ls.Error != null) { _localStatus.Text = "Status: error — " + ls.Error; _localStatus.ForeColor = Theme.Red; }
-        else if (ls.Running) { _localStatus.Text = "Status: serving at " + ls.Prefix.Replace("+", _tray.Config.LocalBind); _localStatus.ForeColor = Theme.Green; }
-        else { _localStatus.Text = "Status: starting…"; _localStatus.ForeColor = Theme.Muted; }
-
-        _localOpen.Enabled = ls.Running;
+        dot.ForeColor = Theme.Grey;
+        text.Text = $"{caption}: stopped";
+        text.ForeColor = Theme.Muted;
     }
 
     private static void Set(Label dot, Label text, string caption, bool ok, string okWord, string badWord, bool neutralWhenGameOff = false, bool gameOn = true)

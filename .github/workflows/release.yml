@@ -36,10 +36,14 @@ jobs:
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -p:DebugSymbols=false
           -o publish
-      - name: Rename asset
+      - name: Rename asset and generate checksum
         shell: pwsh
-        run: Copy-Item publish/Integrator.exe SCTelemetry-Integrator.exe
+        run: |
+          Copy-Item publish/Integrator.exe SCTelemetry-Integrator.exe
+          (Get-FileHash SCTelemetry-Integrator.exe -Algorithm SHA256).Hash | Out-File -NoNewline SCTelemetry-Integrator.exe.sha256
 
       # Touch Portal plugin: build the exe, then zip entry.tp + exe into a .tpp
       # (a zip whose single top-level folder is the plugin folder TP expects).
@@ -70,9 +74,36 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
           SHA: ${{ github.sha }}
         run: |
-          $notes = "Self-contained Windows builds — no .NET install needed.`n`n- **SCTelemetry-Integrator.exe** — the Integrator; download and run.`n- **JsonHttpFetcher.tpp** — Touch Portal plugin; import via Settings > Import plug-in."
-          gh release create "$env:TAG" SCTelemetry-Integrator.exe JsonHttpFetcher.tpp --target "$env:SHA" --title "SCTelemetry $env:TAG" --notes "$notes"
+          $notes = "Self-contained Windows builds — no .NET install needed.`n`n- **SCTelemetry-Integrator.exe** — the Integrator; download and run.`n- **SCTelemetry-Integrator.exe.sha256** — SHA256 checksum.`n- **JsonHttpFetcher.tpp** — Touch Portal plugin; import via Settings > Import plug-in."
+          gh release create "$env:TAG" SCTelemetry-Integrator.exe SCTelemetry-Integrator.exe.sha256 JsonHttpFetcher.tpp --target "$env:SHA" --title "SCTelemetry $env:TAG" --notes "$notes"
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Release already exists — uploading assets instead."
-            gh release upload "$env:TAG" SCTelemetry-Integrator.exe JsonHttpFetcher.tpp --clobber
+            gh release upload "$env:TAG" SCTelemetry-Integrator.exe SCTelemetry-Integrator.exe.sha256 JsonHttpFetcher.tpp --clobber
           }
+
+  build-war:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Set version from tag
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          mvn -f java/pom.xml versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
+
+      - name: Build WAR
+        run: mvn -f java/pom.xml package -DskipTests
+
+      - name: Upload WAR to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release upload "$TAG" java/sctelemetry-app/target/sctelemetry.war --clobber
