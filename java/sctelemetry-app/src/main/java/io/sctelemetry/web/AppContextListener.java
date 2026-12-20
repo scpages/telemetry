@@ -39,5 +39,7 @@ public class AppContextListener implements ServletContextListener {
     }
 
     @Override
-    public void contextDestroyed(ServletContextEvent sce) {}
+    public void contextDestroyed(ServletContextEvent sce) {
+        AppContext.sentry(sce.getServletContext()).close();
+    }
 }

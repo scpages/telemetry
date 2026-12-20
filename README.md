@@ -58,6 +58,10 @@ sentry.dsn=<Bugsink/Sentry DSN>
 sentry.environment=production
 ```
 
+Error reporting uses the Sentry Java SDK, which is **not** bundled in the WAR. Tomcat must provide
+`sentry.jar` to the web app through the shared-libs resource (`/var/lib/tomcat10/shared-libs/sentry.jar`
+mounted at `/WEB-INF/lib`, managed by Rex). Without the jar the app still starts, with Sentry disabled.
+
 ### Deployment (production on AS2)
 The app is deployed at `sctelemetry.dodoslav.eu`, proxied via Apache + Cloudflare.
 
