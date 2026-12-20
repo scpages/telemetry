@@ -80,6 +80,26 @@ When enabled, every telemetry pull and action trigger is appended to a `.jsonl` 
 
 Configured in the **Log** tab of the UI. The enable toggle is live; path/size require Save.
 
+## Sentry (Java app)
+
+Errors go through the real Sentry SDK (`io.sentry:sentry`), a `provided`
+dependency loaded at runtime from Tomcat shared-libs (`/var/lib/tomcat10/shared-libs`
+mounted at `/WEB-INF/lib`; `/usr/share/java/sentry.jar` kept current by a Rex
+updater). `SentryReporter` (sctelemetry-core) turns off the JVM-wide
+uncaught-exception handler and shutdown hook, is disabled if the jar or DSN is
+missing/invalid, and is closed in `AppContextListener.contextDestroyed`.
+Known gap: the Sentry release string is the hard-coded `Config.appVersion`
+(`1.0.0`), not the WAR version.
+
+Hazards: `Config` reads `/etc/tomcat10/sctelemetry/sctelemetry.properties`
+ahead of env/bundled values, so probes on the AS2 host hit the real Bugsink;
+`StoreTest` also fails there (writes under `/var/lib/tomcat10/data/sctelemetry`),
+so build with `-DskipTests`.
+
+Releases: push a `v*` tag, GitHub Actions attaches the WAR, Jenkins job
+"Build Tomcat app - SC-Telemetry" deploys it as a parallel version (old
+versions are not undeployed; the undeploy step fails).
+
 ## Development Notes
 
 - Integrator can be compile-checked on Linux (`~/.dotnet`, net9.0-windows + `EnableWindowsTargeting`)
