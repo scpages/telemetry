@@ -20,6 +20,11 @@
 
             libgoogle-gson-java                   gson
             libjakarta-standard-taglib-impl-java  JSTL implementation
+
+        The one exception is the Sentry SDK, which is not packaged by Debian.
+        It is kept current from Maven Central into /usr/share/java/sentry.jar
+        by the host's sentry-sdk updater and mounted into each web app by
+        Tomcat's shared-libs resource, so it is "provided" too.
     </description>
 
     <modules>
@@ -36,6 +41,7 @@
         <jakarta.el.version>5.0.1</jakarta.el.version>
         <jstl.version>3.0.2</jstl.version>
         <gson.version>2.10.1</gson.version>
+        <sentry.version>8.69.0</sentry.version>
         <junit.version>5.10.2</junit.version>
     </properties>
 
@@ -74,6 +80,14 @@
                 <groupId>com.google.code.gson</groupId>
                 <artifactId>gson</artifactId>
                 <version>${gson.version}</version>
+                <scope>provided</scope>
+            </dependency>
+
+            <!-- Mounted into the web app by Tomcat's shared-libs resource -->
+            <dependency>
+                <groupId>io.sentry</groupId>
+                <artifactId>sentry</artifactId>
+                <version>${sentry.version}</version>
                 <scope>provided</scope>
             </dependency>
 
